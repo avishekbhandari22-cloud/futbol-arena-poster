@@ -31,41 +31,37 @@ ZONES = {"eng.1": (4, 5, 3), "esp.1": (4, 5, 3), "ita.1": (4, 5, 3), "ger.1": (4
 
 
 def _bg(lg):
-    im = Image.new("RGB", (s(W), s(H)))
-    d = ImageDraw.Draw(im)
-    for y in range(s(H)):
-        t = y / s(H)
-        d.line([(0, y), (s(W), y)], fill=(int(6 + 10 * t), int(16 + 18 * t), int(70 + 50 * (1 - abs(t - .45) * 1.6))))
-    gl = GLOW.get(lg, (60, 120, 255))
-    lay = Image.new("RGB", (s(W), s(H)), (0, 0, 0)); ld = ImageDraw.Draw(lay)
-    # stadium light beams from the top corners
-    for cx, sgn in ((s(-60), 1), (s(W + 60), -1)):
-        for k in range(5):
-            a = math.radians(58 + k * 7); ln = s(1500)
-            x2 = cx + sgn * ln * math.cos(a); y2 = ln * math.sin(a)
-            ld.polygon([(cx, s(40)), (x2 - s(40), y2), (x2 + s(40), y2)], fill=(28, 44, 95))
-    # crowd bokeh along the stands
-    rnd = random.Random(7)
-    for _ in range(420):
-        x = rnd.randint(0, s(W)); y = rnd.randint(s(120), s(640)); r = rnd.randint(1, s(3))
-        v = rnd.randint(60, 170); ld.ellipse([x - r, y - r, x + r, y + r], fill=(v // 2, v // 2 + 20, v + 40))
-    # floodlights
-    for x, y in ((s(70), s(90)), (s(200), s(60)), (s(880), s(60)), (s(1010), s(90))):
-        ld.ellipse([x - s(26), y - s(10), x + s(26), y + s(10)], fill=(255, 255, 255))
-    lay = lay.filter(ImageFilter.GaussianBlur(s(8)))
+    """Night stadium like the reference: lit crowd, floodlights, magenta side beams, pitch + ball at the bottom."""
+    Wp, Hp = s(W), s(H)
+    im = Image.new("RGB", (Wp, Hp)); d = ImageDraw.Draw(im)
+    for y in range(Hp):
+        t = y / Hp
+        d.line([(0, y), (Wp, y)], fill=(int(8 + 14 * t), int(22 + 26 * t), int(78 + 60 * (1 - abs(t - .5)))))
+    lay = Image.new("RGB", (Wp // 2, Hp // 2), (0, 0, 0)); ld = ImageDraw.Draw(lay)
+    rnd = random.Random(11)
+    for _ in range(2600):  # crowd in the stands
+        x = rnd.randint(0, Wp // 2); y = rnd.randint(0, int(Hp * .62) // 2); r = rnd.choice((1, 1, 2, 2, 3))
+        v = rnd.randint(40, 150); ld.ellipse([x - r, y - r, x + r, y + r], fill=(v // 3, v // 2 + 10, v + 50))
+    for x, y, r in ((30, 150, 16), (110, 96, 14), (970, 96, 14), (1050, 150, 16), (300, 30, 9), (780, 30, 9)):
+        ld.ellipse([s(x) // 2 - s(r), s(y) // 2 - s(r) // 2, s(x) // 2 + s(r), s(y) // 2 + s(r) // 2], fill=(235, 245, 255))
+    for cx, sg in ((s(60) // 2, 1), (s(1020) // 2, -1)):  # light beams down from the floodlights
+        for k in range(4):
+            a = math.radians(62 + k * 8); ln = s(1600) // 2
+            ld.polygon([(cx, s(90) // 2), (cx + sg * ln * math.cos(a) - s(30) // 2, ln * math.sin(a)), (cx + sg * ln * math.cos(a) + s(30) // 2, ln * math.sin(a))], fill=(26, 48, 110))
+    lay = lay.filter(ImageFilter.GaussianBlur(s(3))).resize((Wp, Hp), Image.BILINEAR)
     im = ImageChops.add(im, lay)
-    # coloured glow behind the score and side arcs (like the reference's pink/blue light)
-    g = Image.new("RGB", (s(W) // 4, s(H) // 4), (0, 0, 0)); gd = ImageDraw.Draw(g)
-    gd.ellipse([s(300) // 4, s(150) // 4, s(780) // 4, s(520) // 4], fill=tuple(int(c * .55) for c in gl))
-    gd.ellipse([-s(160) // 4, s(560) // 4, s(120) // 4, s(1050) // 4], fill=tuple(int(c * .7) for c in gl))
-    gd.ellipse([s(960) // 4, s(560) // 4, s(1240) // 4, s(1050) // 4], fill=tuple(int(c * .7) for c in gl))
-    g = g.filter(ImageFilter.GaussianBlur(s(60) // 4)).resize((s(W), s(H)), Image.BILINEAR)
+    g = Image.new("RGB", (Wp // 4, Hp // 4), (0, 0, 0)); gd = ImageDraw.Draw(g)
+    gd.ellipse([s(260) // 4, s(160) // 4, s(820) // 4, s(560) // 4], fill=(40, 70, 170))          # glow behind the score
+    for x0 in (-s(90), s(1010)):                                                                 # magenta side beams
+        gd.polygon([((x0) // 4, s(520) // 4), ((x0 + s(160)) // 4, s(560) // 4), ((x0 + s(160)) // 4, s(980) // 4), (x0 // 4, s(1020) // 4)], fill=(190, 40, 170))
+    g = g.filter(ImageFilter.GaussianBlur(s(40) // 4)).resize((Wp, Hp), Image.BILINEAR)
     im = ImageChops.add(im, g)
-    # pitch glow at the bottom
-    p = Image.new("RGB", (s(W), s(H)), (0, 0, 0)); pd = ImageDraw.Draw(p)
-    pd.ellipse([-s(200), s(1270), s(W + 200), s(1560)], fill=(20, 110, 40))
-    im = ImageChops.add(im, p.filter(ImageFilter.GaussianBlur(s(40))))
-    return im.convert("RGBA")
+    pd = ImageDraw.Draw(im)
+    for y in range(s(1290), Hp):  # pitch
+        t = (y - s(1290)) / max(1, Hp - s(1290)); pd.line([(0, y), (Wp, y)], fill=(int(20 + 30 * t), int(90 + 60 * t), int(40 + 10 * t)))
+    im = im.convert("RGBA")
+    _ball(im, 540, 1395, 95)
+    return im
 
 
 def _shadow_text(im, xy, txt, f, fill, anchor="mm", sh=6, blur=6, grad=None):
@@ -116,38 +112,48 @@ def _crest(im, fetch, url, cx, cy, size, name=""):
     im.alpha_composite(halo, (x, y)); im.alpha_composite(lg, (x, y))
 
 
+def _top(im, lg, fetch):
+    """League emblem + name at the top centre (like the Champions League logo on the reference)."""
+    import stadium as ST
+    em = ST.STYLE.get(lg, {}).get("emblem")
+    logo = fetch(ST.LEAGUE_LOGO.format(id=em), s(118)) if (fetch and em) else None
+    if logo is not None:
+        logo = logo.convert("RGBA")
+        a = logo.split()[3].filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(s(6)))
+        halo = Image.new("RGBA", logo.size, (255, 255, 255, 0)); halo.putalpha(a.point(lambda v: int(v * .85)))
+        x = s(540) - logo.width // 2; y = s(78) - logo.height // 2
+        im.alpha_composite(halo, (x, y)); im.alpha_composite(logo, (x, y))
+    else:
+        _ball(im, 540, 78, 50)
+    _shadow_text(im, (s(540), s(162)), NAME.get(lg, ""), FT(BLACK, 38), WHITE, sh=3, blur=3)
+
+
 def _match(im, lg, m, fetch, mw):
     d = ImageDraw.Draw(im)
-    if not m:  # no game today: big matchweek title instead
-        _shadow_text(im, (s(540), s(300)), NAME.get(lg, ""), FT(BLACK, 62), WHITE)
-        _shadow_text(im, (s(540), s(390)), f"MATCHWEEK {mw}", FT(COND, 78), GOLD)
+    if not m:
+        _shadow_text(im, (s(540), s(330)), f"MATCHWEEK {mw}", FT(COND, 96), GOLD)
         return 470
-    _crest(im, fetch, m.get("hlogo"), 215, 300, 200, m["home"]); _crest(im, fetch, m.get("alogo"), 865, 300, 200, m["away"])
-    _shadow_text(im, (s(540), s(308)), f"{m['hs']} - {m['as_']}", FT(BLACK, 170), WHITE, sh=10, blur=10, grad=((255, 255, 255), (150, 160, 185)))
-    # FULL TIME plate
-    pl = Image.new("RGBA", (s(270), s(62)), (0, 0, 0, 0)); pd = ImageDraw.Draw(pl)
-    pd.polygon([(s(20), 0), (s(250), 0), (s(270), s(62)), (0, s(62))], fill=(236, 240, 248, 255))
-    pd.line([(s(22), s(4)), (s(248), s(4))], fill=(255, 255, 255, 255), width=s(3))
-    im.alpha_composite(pl, (s(540 - 135), s(420)))
-    d.text((s(540), s(452)), "FULL TIME", font=FT(POP, 34), anchor="mm", fill=(12, 22, 60))
-    _brush(im, 215, 452, 300, 62, HOME_C, m["home"]); _brush(im, 865, 452, 300, 62, AWAY_C, m["away"])
-    # scorers
+    cy = 318
+    _crest(im, fetch, m.get("hlogo"), 205, cy, 200, m["home"]); _crest(im, fetch, m.get("alogo"), 875, cy, 200, m["away"])
+    _shadow_text(im, (s(540), s(cy + 6)), f"{m['hs']} - {m['as_']}", FT(BLACK, 176), WHITE, sh=10, blur=10, grad=((255, 255, 255), (150, 160, 185)))
+    pl = Image.new("RGBA", (s(250), s(60)), (0, 0, 0, 0)); pd = ImageDraw.Draw(pl)
+    pd.polygon([(s(18), 0), (s(232), 0), (s(250), s(60)), (0, s(60))], fill=(236, 240, 248, 255))
+    im.alpha_composite(pl, (s(540 - 125), s(442)))
+    d.text((s(540), s(473)), "Finished", font=FT(POP, 36), anchor="mm", fill=(12, 22, 60))
+    _brush(im, 205, 474, 300, 64, HOME_C, m["home"]); _brush(im, 875, 474, 300, 64, AWAY_C, m["away"])
     sc = {m["hid"]: [], m["aid"]: []}
     for g in m.get("goals", []):
         if not g.get("player"): continue
-        side = g["tid"] if not g.get("own") else (m["aid"] if g["tid"] == m["hid"] else m["hid"])
-        side = side if side in sc else (m["hid"] if g["tid"] == m["hid"] else m["aid"])
-        nm = P.__dict__.get("last_name", None)
-        sc.setdefault(side, []).append(f"{_short(g['player'])}{' (OG)' if g.get('own') else ' (P)' if g.get('pen') else ''} {g.get('minute', '')}".strip())
-    f = FT(POP, 27); y0 = 512
-    hl, al = sc[m["hid"]][:4], sc[m["aid"]][:4]
-    for i, t in enumerate(hl): _shadow_text(im, (s(498), s(y0 + i * 36)), t, f, WHITE, anchor="rm", sh=2, blur=2)
-    for i, t in enumerate(al): _shadow_text(im, (s(582), s(y0 + i * 36)), t, f, WHITE, anchor="lm", sh=2, blur=2)
+        side = g["tid"] if g["tid"] in sc else m["hid"]
+        if g.get("own"): side = m["aid"] if side == m["hid"] else m["hid"]
+        sc[side].append(f"{_short(g['player'])}{' (OG)' if g.get('own') else ' (P)' if g.get('pen') else ''} {g.get('minute', '')}".strip())
+    f = FT(CONDB, 36); y0 = 540; hl, al = sc[m["hid"]][:3], sc[m["aid"]][:3]
+    for i, t in enumerate(hl): _shadow_text(im, (s(488), s(y0 + i * 38)), t, f, WHITE, anchor="rm", sh=2, blur=2)
+    for i, t in enumerate(al): _shadow_text(im, (s(592), s(y0 + i * 38)), t, f, WHITE, anchor="lm", sh=2, blur=2)
     n = max(len(hl), len(al), 1)
-    d.line([(s(522), s(y0 - 20)), (s(522), s(y0 + n * 36 - 14))], fill=(200, 210, 235), width=s(2))
-    d.line([(s(558), s(y0 - 20)), (s(558), s(y0 + n * 36 - 14))], fill=(200, 210, 235), width=s(2))
-    _ball(im, 540, y0 + (n - 1) * 18, 13)
-    return y0 + n * 36 + 6
+    for x in (512, 568): d.line([(s(x), s(y0 - 22)), (s(x), s(y0 + n * 38 - 14))], fill=(220, 228, 245), width=s(2))
+    _ball(im, 540, y0 + (n - 1) * 19, 17)
+    return y0 + n * 38
 
 
 def _short(name):
@@ -170,90 +176,62 @@ def _mark(im):
     _shadow_text(im, (s(935), s(76)), "ARENA", FT(COND, 26), GOLD, anchor="lm", sh=2, blur=2)
 
 
-def _league_head(im, lg, y, fetch):
-    """League emblem on a white badge (left), league name + LEAGUE TABLE (centre), like the reference."""
-    import stadium as ST
+def _league_head(im, lg, y):
     d = ImageDraw.Draw(im)
-    em = ST.STYLE.get(lg, {}).get("emblem")
-    logo = fetch(ST.LEAGUE_LOGO.format(id=em), s(84)) if (fetch and em) else None
-    bx, by, br = 150, y + 26, 54
-    sh = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(sh).ellipse([s(bx - br), s(by - br + 6), s(bx + br), s(by + br + 6)], fill=(0, 0, 30, 170))
-    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(s(6))))
-    d.ellipse([s(bx - br), s(by - br), s(bx + br), s(by + br)], fill=WHITE, outline=GOLD, width=s(4))
-    if logo is not None:
-        logo = logo.convert("RGBA"); im.alpha_composite(logo, (s(bx) - logo.width // 2, s(by) - logo.height // 2))
-    else:
-        _ball(im, bx, by, 34)
-    _shadow_text(im, (s(560), s(y)), NAME.get(lg, ""), FT(BLACK, 46), WHITE, sh=3, blur=3)
-    f = FT(COND, 46); txt = "LEAGUE TABLE" if not lg.startswith("uefa") else "LEAGUE PHASE TABLE"
+    _shadow_text(im, (s(540), s(y)), NAME.get(lg, ""), FT(BLACK, 40), WHITE, sh=2, blur=2)
+    f = FT(COND, 40); txt = "LEAGUE TABLE" if not lg.startswith("uefa") else "LEAGUE PHASE TABLE"
     tw = d.textlength(txt, font=f) / K
-    _shadow_text(im, (s(560), s(y + 52)), txt, f, PTS, sh=2, blur=2)
-    for x0, x1 in ((560 - tw / 2 - 80, 560 - tw / 2 - 18), (560 + tw / 2 + 18, 560 + tw / 2 + 80)):
-        d.line([(s(x0), s(y + 54)), (s(x1), s(y + 54))], fill=PTS, width=s(4))
+    _shadow_text(im, (s(540), s(y + 44)), txt, f, PTS, sh=2, blur=2)
+    for x0, x1 in ((540 - tw / 2 - 90, 540 - tw / 2 - 20), (540 + tw / 2 + 20, 540 + tw / 2 + 90)):
+        d.line([(s(x0), s(y + 46)), (s(x1), s(y + 46))], fill=PTS, width=s(4))
 
 
 def _table(im, lg, rows, fetch, top, bottom, start=1):
-    """Bright, crisp table (Dec 15: Amisha wanted it clear and in front, not dark/pushed back)."""
     d = ImageDraw.Draw(im)
     x0, x1 = 40, 1040
-    # strong outer glow so the table sits IN FRONT of the background
-    fr = Image.new("RGBA", im.size, (0, 0, 0, 0)); fd = ImageDraw.Draw(fr)
-    fd.rounded_rectangle([s(x0 - 10), s(top - 10), s(x1 + 10), s(bottom + 10)], radius=s(30), fill=(0, 0, 25, 200))
-    im.alpha_composite(fr.filter(ImageFilter.GaussianBlur(s(14))))
-    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle([s(x0 - 4), s(top - 4), s(x1 + 4), s(bottom + 4)], radius=s(28), outline=(110, 170, 255, 255), width=s(5))
-    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(6))))
-    pan = Image.new("RGB", (s(x1 - x0), s(bottom - top))); pd = ImageDraw.Draw(pan)
-    for yy in range(pan.height):
-        t = yy / pan.height; pd.line([(0, yy), (pan.width, yy)], fill=(int(20 - 6 * t), int(44 - 12 * t), int(140 - 30 * t)))
-    m = Image.new("L", pan.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, pan.width - 1, pan.height - 1], radius=s(24), fill=255)
-    im.paste(pan, (s(x0), s(top)), m)
-    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(24), outline=(150, 195, 255), width=s(3))
-    _league_head(im, lg, top + 44, fetch)
-    hy = top + 128
-    d.rectangle([s(x0 + 3), s(hy), s(x1 - 3), s(hy + 56)], fill=(30, 70, 190))
-    d.line([(s(x0 + 3), s(hy + 56)), (s(x1 - 3), s(hy + 56))], fill=(150, 195, 255), width=s(2))
-    cols = {"#": 92, "P": 600, "W": 692, "D": 782, "L": 870, "PTS": 968}
-    fh = FT(POP, 31)
-    for k, x in cols.items(): d.text((s(x), s(hy + 30)), k, font=fh, anchor="mm", fill=WHITE)
-    d.text((s(240), s(hy + 30)), "TEAM", font=fh, anchor="lm", fill=WHITE)
-    ry = hy + 58; rh = (bottom - 6 - ry) / max(1, len(rows))
-    ucl, uel, rel = ZONES.get(lg, (0, 0, 0))
-    fn = FT(POP, min(40, rh * .56)); fnum = FT(POP, min(42, rh * .6)); fpts = FT(BLACK, min(46, rh * .64))
+    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle([s(x0 - 4), s(top - 4), s(x1 + 4), s(bottom + 4)], radius=s(30), outline=(110, 170, 255, 255), width=s(6))
+    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(7))))
+    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=(12, 26, 82, 245))
+    im.alpha_composite(pan)
+    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), outline=(140, 185, 255), width=s(3))
+    _league_head(im, lg, top + 34)
+    hy = top + 106
+    d.rectangle([s(x0 + 3), s(hy), s(x1 - 3), s(hy + 54)], fill=(26, 52, 140))
+    cols = {"#": 100, "P": 640, "W": 735, "D": 828, "L": 912, "PTS": 990}
+    fh = FT(CONDB, 38)
+    for k, x in cols.items(): d.text((s(x), s(hy + 28)), k, font=fh, anchor="mm", fill=WHITE)
+    d.text((s(240), s(hy + 28)), "TEAM", font=fh, anchor="lm", fill=WHITE)
+    ry = hy + 58; rh = (bottom - 8 - ry) / max(1, len(rows))
+    fn = FT(CONDB, min(44, rh * .7)); fpts = FT(COND, min(48, rh * .76))
     for i, r in enumerate(rows):
         y = ry + i * rh; cy = y + rh / 2; pos = r["pos"]
-        if pos == 1:
-            hl = Image.new("RGB", (s(x1 - x0 - 6), s(rh - 2))); hd = ImageDraw.Draw(hl)
-            for xx in range(hl.width):
-                t = xx / hl.width; hd.line([(xx, 0), (xx, hl.height)], fill=(int(50 + 10 * t), int(105 - 20 * t), int(235 - 30 * t)))
-            im.paste(hl, (s(x0 + 3), s(y)))
-        else:
-            d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + rh - 2)], fill=(24, 52, 150) if i % 2 == 0 else (18, 42, 128))
-        d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=(70, 115, 215), width=s(1.5))
-        z = (0, 210, 120) if ucl and pos <= ucl else (255, 150, 40) if uel and pos <= uel else (235, 55, 65) if rel and pos > r.get("total", 99) - rel else None
-        if z: d.rectangle([s(x0 + 3), s(y), s(x0 + 10), s(y + rh - 2)], fill=z)
-        d.text((s(cols["#"]), s(cy)), str(pos), font=fnum, anchor="mm", fill=WHITE)
-        _crest(im, fetch, r.get("logo"), 180, cy, min(60, rh * .84), r["team"])
+        fill = (44, 80, 185) if pos == 1 else ((16, 34, 102) if i % 2 == 0 else (13, 28, 88))
+        d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + rh - 2)], fill=fill)
+        d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=(52, 86, 175), width=s(1.5))
+        d.text((s(cols["#"]), s(cy)), str(pos), font=fn, anchor="mm", fill=WHITE)
+        _crest(im, fetch, r.get("logo"), 172, cy, min(50, rh * .8), r["team"])
         name = r["team"]; f = fn
-        while d.textlength(name, font=f) > s(330) and f.size > s(18): f = P.F(POP, f.size - 2)
-        _shadow_text(im, (s(240), s(cy)), name, f, WHITE, anchor="lm", sh=1.5, blur=1.5)
+        while d.textlength(name, font=f) > s(340) and f.size > s(20): f = P.F(CONDB, f.size - 2)
+        d.text((s(240), s(cy)), name, font=f, anchor="lm", fill=WHITE)
         for k, v in (("P", r["mp"]), ("W", r["w"]), ("D", r["d"]), ("L", r["l"])):
-            d.text((s(cols[k]), s(cy)), str(v), font=fnum, anchor="mm", fill=WHITE)
-        _shadow_text(im, (s(cols["PTS"]), s(cy)), str(r["pts"]), fpts, PTS, sh=1.5, blur=1.5)
+            d.text((s(cols[k]), s(cy)), str(v), font=fn, anchor="mm", fill=WHITE)
+        d.text((s(cols["PTS"]), s(cy)), str(r["pts"]), font=fpts, anchor="mm", fill=PTS)
 
 
 def render_fa(lg, rows, match, fetch, mw, n=10):
     for r in rows: r["total"] = len(rows)
     im = _bg(lg)
     _mark(im)
-    top = _match(im, lg, match, fetch, mw) + 26
-    _table(im, lg, rows[:n], fetch, max(top, 590), 1326)
+    _top(im, lg, fetch)
+    _match(im, lg, match, fetch, mw)
+    _table(im, lg, rows[:n], fetch, 640, 1318)
     return im.convert("RGB")
 
 
 def render_fa_rest(lg, rows, fetch, start, mw):
     """Places start..end (for the pinned comment), same look, table only."""
     for r in rows: r["total"] = len(rows)
-    im = _bg(lg); _mark(im)
-    _shadow_text(im, (s(540), s(150)), f"PLACES {start}-{len(rows)}", FT(COND, 70), GOLD)
-    _table(im, lg, rows[start - 1:], fetch, 220, 1326, start)
+    im = _bg(lg); _mark(im); _top(im, lg, fetch)
+    _shadow_text(im, (s(540), s(228)), f"PLACES {start}-{len(rows)}", FT(COND, 60), GOLD)
+    _table(im, lg, rows[start - 1:], fetch, 280, 1318, start)
     return im.convert("RGB")

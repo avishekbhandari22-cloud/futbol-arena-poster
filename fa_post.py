@@ -32,8 +32,18 @@ def pick_match(lg, rows, now):
     try:
         res = sp.completed_results(lg, now, hours=30)
     except Exception as e:
-        print(f"[{lg}] no results: {e}", file=sys.stderr); return None, []
-    if not res: return None, []
+        print(f"[{lg}] no results: {e}", file=sys.stderr); res = []
+    if not res:  # always show a top match: look back up to ~2 weeks for the latest finished games
+        for k in range(1, 6):
+            try:
+                old = sp.completed_results(lg, now - dt.timedelta(days=3 * k), hours=72)
+            except Exception:
+                old = []
+            if old:
+                old.sort(key=lambda m: (not (is_top(lg, m["home"]) or is_top(lg, m["away"]))))
+                for m in old: m["hlogo"], m["alogo"] = ({r["tid"]: r["logo"] for r in rows}.get(m["hid"]), {r["tid"]: r["logo"] for r in rows}.get(m["aid"]))
+                return old[0], []   # shown on the picture only; caption results stay for today's games
+        return None, []
     pos = {r["tid"]: r["pos"] for r in rows}; logo = {r["tid"]: r["logo"] for r in rows}
     res.sort(key=lambda m: (not (is_top(lg, m["home"]) or is_top(lg, m["away"])), -sp._interest(pos, m)))
     for m in res: m["hlogo"], m["alogo"] = logo.get(m["hid"]), logo.get(m["aid"])
