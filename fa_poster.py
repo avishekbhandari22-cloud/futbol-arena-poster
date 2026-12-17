@@ -17,7 +17,7 @@ BLACK = "InterDisplay-Black.otf"; COND = "BarlowCondensed-ExtraBold.ttf"; CONDB 
 GOLD = (255, 214, 64); WHITE = (255, 255, 255); SILVER = (214, 222, 240)
 NAVY = (8, 20, 74); ROW = (14, 32, 104); ROW2 = (10, 25, 86); HEAD = (22, 52, 150); HI = (34, 76, 190)
 PTS = (255, 222, 0)   # bright yellow points, like the reference
-HOME_C = (196, 22, 52); AWAY_C = (34, 110, 230)
+HOME_C = (192, 28, 72); AWAY_C = (38, 104, 225)
 
 NAME = {"eng.1": "PREMIER LEAGUE", "esp.1": "LALIGA", "ita.1": "SERIE A", "ger.1": "BUNDESLIGA", "fra.1": "LIGUE 1",
         "ksa.1": "SAUDI PRO LEAGUE", "tur.1": "SÜPER LIG", "uefa.champions": "UEFA CHAMPIONS LEAGUE",
@@ -107,10 +107,10 @@ def _crest(im, fetch, url, cx, cy, size, name=""):
     lg = lg.convert("RGBA")
     # soft white halo so dark crests still read on navy
     lg.putalpha(lg.split()[3].point(lambda v: 0 if v < 24 else v))   # drop the near-invisible box some ESPN logos carry
-    a = lg.split()[3].point(lambda v: 255 if v > 200 else 0).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(s(size) * .04))
-    halo = Image.new("RGBA", lg.size, (255, 255, 255, 0)); halo.putalpha(a.point(lambda v: int(v * .45)))
+    a = lg.split()[3].point(lambda v: 255 if v > 120 else 0).filter(ImageFilter.GaussianBlur(max(1, s(size) * .035)))
+    shd = Image.new("RGBA", lg.size, (0, 6, 30, 0)); shd.putalpha(a.point(lambda v: int(v * .6)))
     x, y = s(cx) - lg.width // 2, s(cy) - lg.height // 2
-    im.alpha_composite(halo, (x, y)); im.alpha_composite(lg, (x, y))
+    im.alpha_composite(shd, (x, y + int(max(1, s(size) * .03)))); im.alpha_composite(lg, (x, y))
 
 
 def _top(im, lg, fetch):
@@ -136,7 +136,10 @@ def _match(im, lg, m, fetch, mw):
         return 470
     cy = 318
     _crest(im, fetch, m.get("hlogo"), 205, cy, 200, m["home"]); _crest(im, fetch, m.get("alogo"), 875, cy, 200, m["away"])
-    _shadow_text(im, (s(540), s(cy + 6)), f"{m['hs']} - {m['as_']}", FT(BLACK, 176), WHITE, sh=10, blur=10, grad=((255, 255, 255), (150, 160, 185)))
+    sc_txt = f"{m['hs']} - {m['as_']}"; fsc = FT(BLACK, 176)
+    gm = Image.new("L", im.size, 0); ImageDraw.Draw(gm).text((s(540), s(cy + 6)), sc_txt, font=fsc, anchor="mm", fill=255)
+    im.paste((90, 150, 255), (0, 0), gm.filter(ImageFilter.GaussianBlur(s(18))).point(lambda v: int(v * .8)))
+    _shadow_text(im, (s(540), s(cy + 6)), sc_txt, fsc, WHITE, sh=6, blur=6, grad=((255, 255, 255), (228, 235, 248)))
     pl = Image.new("RGBA", (s(250), s(60)), (0, 0, 0, 0)); pd = ImageDraw.Draw(pl)
     pd.polygon([(s(18), 0), (s(232), 0), (s(250), s(60)), (0, s(60))], fill=(236, 240, 248, 255))
     im.alpha_composite(pl, (s(540 - 125), s(442)))
@@ -190,14 +193,14 @@ def _league_head(im, lg, y):
 def _table(im, lg, rows, fetch, top, bottom, start=1):
     d = ImageDraw.Draw(im)
     x0, x1 = 40, 1040
-    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle([s(x0 - 4), s(top - 4), s(x1 + 4), s(bottom + 4)], radius=s(30), outline=(110, 170, 255, 255), width=s(6))
-    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(7))))
-    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=(12, 26, 82, 245))
+    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle([s(x0 - 4), s(top - 4), s(x1 + 4), s(bottom + 4)], radius=s(30), outline=(120, 175, 255, 255), width=s(6))
+    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(9))))
+    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=(14, 34, 108, 232))
     im.alpha_composite(pan)
     d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), outline=(140, 185, 255), width=s(3))
     _league_head(im, lg, top + 34)
     hy = top + 106
-    d.rectangle([s(x0 + 3), s(hy), s(x1 - 3), s(hy + 54)], fill=(26, 52, 140))
+    d.rectangle([s(x0 + 3), s(hy), s(x1 - 3), s(hy + 54)], fill=(34, 68, 175))
     cols = {"#": 100, "P": 640, "W": 735, "D": 828, "L": 912, "PTS": 990}
     fh = FT(CONDB, 38)
     for k, x in cols.items(): d.text((s(x), s(hy + 28)), k, font=fh, anchor="mm", fill=WHITE)
@@ -206,9 +209,10 @@ def _table(im, lg, rows, fetch, top, bottom, start=1):
     fn = FT(CONDB, min(44, rh * .7)); fpts = FT(COND, min(48, rh * .76))
     for i, r in enumerate(rows):
         y = ry + i * rh; cy = y + rh / 2; pos = r["pos"]
-        fill = (44, 80, 185) if pos == 1 else ((16, 34, 102) if i % 2 == 0 else (13, 28, 88))
-        d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + rh - 2)], fill=fill)
-        d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=(52, 86, 175), width=s(1.5))
+        fill = (54, 100, 220, 235) if pos == 1 else ((22, 48, 138, 215) if i % 2 == 0 else (17, 40, 120, 215))
+        rl = Image.new("RGBA", (s(x1 - x0 - 6), s(rh - 2)), fill); im.alpha_composite(rl, (s(x0 + 3), s(y)))
+        d = ImageDraw.Draw(im)
+        d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=(70, 112, 210), width=s(1.5))
         d.text((s(cols["#"]), s(cy)), str(pos), font=fn, anchor="mm", fill=WHITE)
         _crest(im, fetch, r.get("logo"), 172, cy, min(50, rh * .8), r["team"])
         name = r["team"]; f = fn
