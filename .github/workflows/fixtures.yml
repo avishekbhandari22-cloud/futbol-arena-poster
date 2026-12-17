@@ -29,10 +29,14 @@ jobs:
         with: { python-version: "3.12" }
       - name: Install
         run: pip install -r requirements.txt && sudo apt-get install -y fonts-dejavu-core >/dev/null
-      - name: Post the first league, then start the next run
+      - name: Get the Futbol Arena page key
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: python resolve_token.py
+      - name: Post the first league, then start the next run
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           GH_TOKEN: ${{ github.token }}
           LEAGUES: ${{ inputs.leagues || 'esp.1,ger.1,fra.1,ita.1,eng.1,tur.1' }}
           DELAY: ${{ inputs.delay_minutes || '0' }}
