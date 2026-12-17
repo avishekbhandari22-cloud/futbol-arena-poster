@@ -1,0 +1,66 @@
+name: Futbol Arena league tables
+# Futbol Arena's own project (separate from Infinite Sport). Times are UTC; Nepal = UTC+5:45.
+# Each league posts as soon as all its games of the day are finished (checked through the night by night-timer.yml;
+# these crons are a backup). Picture: the day's top match + league table, full table pinned in the comments.
+on:
+  schedule:
+    - cron: "23,53 18-21 * * *"     # about 00:08 ... 03:38 Nepal (backup for the night timer)
+    - cron: "53 22,23 * * *"        # catch-up about 04:38 and 05:38 Nepal
+  workflow_dispatch:
+    inputs:
+      only: { description: "night = normal check; or league codes e.g. esp.1,eng.1", default: "night" }
+      force: { description: "true = post even if the games are not all finished / already posted (testing)", default: "false" }
+      dry_run: { description: "true = build only, do not post", default: "true" }
+      note: { description: "optional first line(s) of the caption", default: "" }
+permissions:
+  contents: write
+concurrency:
+  group: futbol-arena-tables
+  cancel-in-progress: false
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Which leagues have finished all their games for the day?
+        id: chk
+        run: |
+          ONLY="${{ inputs.only || 'night' }}"
+          if [ "$ONLY" = "night" ]; then
+            python matchday.py --check --only eng.1,esp.1,ita.1,ger.1,fra.1,ksa.1,tur.1
+          else
+            echo "ready=$ONLY" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install
+        if: ${{ steps.chk.outputs.ready != '' }}
+        run: pip install -r requirements.txt
+      - name: Build and post
+        if: ${{ steps.chk.outputs.ready != '' }}
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          git config user.name "poster-bot"; git config user.email "poster-bot@users.noreply.github.com"
+          if [ "${{ inputs.only || 'night' }}" = "night" ]; then
+            python fa_post.py --ready --only "${{ steps.chk.outputs.ready }}"
+          else
+            python fa_post.py --only "${{ steps.chk.outputs.ready }}" ${{ inputs.dry_run == 'true' && '--dry-run' || '' }} ${{ inputs.force == 'true' && '--force' || '' }} --note "$NOTE"
+          fi
+      - name: Save what was posted
+        if: ${{ always() && steps.chk.outputs.ready != '' && inputs.dry_run != 'true' }}
+        run: |
+          git config user.name "poster-bot"; git config user.email "poster-bot@users.noreply.github.com"
+          git add state/ 2>/dev/null || exit 0
+          git commit -qm "posted: ${{ steps.chk.outputs.ready }}" || exit 0
+          for i in 1 2 3 4 5; do git pull -q --rebase -X theirs && git push -q && exit 0; sleep 5; done
+      - name: Publish preview pictures (dry run only)
+        if: ${{ inputs.dry_run == 'true' && steps.chk.outputs.ready != '' }}
+        run: |
+          mkdir -p /tmp/p && cp out/*_fa_* /tmp/p/ && cd /tmp/p && git init -q && git checkout -q -b preview
+          git config user.name "poster-bot"; git config user.email "poster-bot@users.noreply.github.com"
+          git add -A && git commit -qm preview && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview
