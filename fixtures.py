@@ -127,6 +127,11 @@ def fixtures(lg, now, results=False):
 
 def render(lg, ms, mw=None, results=False, progress=False):
     """Dec 2026 design: drawn at 2x (2160x2700) for a sharp picture; bright date bars, big crests and names."""
+    if BRAND["fa"]:   # Futbol Arena: its own look, same style as its table pictures
+        import fa_poster as FA
+        FA._FETCH[0] = sp.fetch_logo
+        return FA.render_fa_fixtures(lg, ms, mw, "results" if results else ("progress" if progress else "fixtures"),
+                                     ZoneInfo(TZ[lg][0]), zone_label(lg, ms[0]["t"]))
     S = 2
     def z(v): return int(round(v * S))
     tz, zone = ZoneInfo(TZ[lg][0]), zone_label(lg, ms[0]["t"])

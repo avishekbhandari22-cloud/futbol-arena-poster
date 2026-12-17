@@ -240,3 +240,66 @@ def render_fa_rest(lg, rows, fetch, start, mw):
     _shadow_text(im, (s(540), s(228)), f"PLACES {start}-{len(rows)}", FT(COND, 60), GOLD)
     _table(im, lg, rows[start - 1:], fetch, 280, 1318, start)
     return im.convert("RGB")
+
+
+# ---------------- Futbol Arena fixtures / scores / results picture (Dec 2026) ----------------
+def render_fa_fixtures(lg, ms, mw, mode, tzinfo, zone):
+    """mode: 'fixtures' (Friday preview / Champions League preview), 'progress' (matchweek so far: scores for
+    finished games, kick-off times for the rest) or 'results' (full-time results). Same look as the table picture."""
+    im = _bg(lg); _mark(im); _top(im, lg, None if False else _FETCH[0])
+    d = ImageDraw.Draw(im)
+    allplayed = all(m.get("score") for m in ms)
+    kind = {"fixtures": "FIXTURES", "results": "RESULTS"}.get(mode, "RESULTS" if allplayed else "RESULTS SO FAR")
+    title = f"MATCHWEEK {mw}" if mw else ("KNOCKOUT ROUND" if lg.startswith("uefa") else "MATCHWEEK")
+    _shadow_text(im, (s(540), s(222)), title, FT(COND, 62), WHITE, sh=3, blur=3)
+    f = FT(COND, 46); tw = d.textlength(kind, font=f) / K
+    _shadow_text(im, (s(540), s(274)), kind, f, PTS, sh=2, blur=2)
+    for x0, x1 in ((540 - tw / 2 - 90, 540 - tw / 2 - 20), (540 + tw / 2 + 20, 540 + tw / 2 + 90)):
+        d.line([(s(x0), s(276)), (s(x1), s(276))], fill=PTS, width=s(4))
+    top, bottom, x0, x1 = 318, 1326, 40, 1040
+    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle([s(x0 - 4), s(top - 4), s(x1 + 4), s(bottom + 4)], radius=s(30), outline=(120, 175, 255, 255), width=s(6))
+    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(9))))
+    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=(14, 34, 108, 232))
+    im.alpha_composite(pan); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), outline=(140, 185, 255), width=s(3))
+    note = f"Dates in {zone}" if mode == "results" else f"Kick-off times: {zone}"
+    d.text((s(540), s(top + 30)), note, font=FT(CONDB, 30), anchor="mm", fill=(200, 215, 245))
+    days = []
+    for m in ms:
+        k = m["t"].astimezone(tzinfo).date()
+        if not days or days[-1][0] != k: days.append((k, []))
+        days[-1][1].append(m)
+    DH = 46; y = top + 58
+    rh = min(92, (bottom - 10 - y - DH * len(days)) / max(1, len(ms)))
+    fn = FT(CONDB, min(44, rh * .58)); fbox = FT(COND, min(46, rh * .62)); cr = min(60, rh * .78)
+    i = 0
+    for k, lst in days:
+        lab = f"{k:%A}, {k.day} {k:%B}".upper()
+        d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + DH - 2)], fill=(34, 68, 175))
+        d.text((s(540), s(y + DH / 2)), lab, font=FT(COND, 32), anchor="mm", fill=PTS)
+        y += DH
+        for m in lst:
+            fill = (22, 48, 138, 215) if i % 2 == 0 else (17, 40, 120, 215); i += 1
+            im.alpha_composite(Image.new("RGBA", (s(x1 - x0 - 6), s(rh - 2)), fill), (s(x0 + 3), s(y)))
+            d = ImageDraw.Draw(im); cy = y + rh / 2
+            d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=(70, 112, 210), width=s(1.5))
+            _crest(im, _FETCH[0], m.get("hl"), 92, cy, cr, m["h"]); _crest(im, _FETCH[0], m.get("al"), 988, cy, cr, m["a"])
+            d = ImageDraw.Draw(im)
+            for name, x, anc in ((m["h"], 442, "rm"), (m["a"], 638, "lm")):
+                ff = fn
+                while d.textlength(name, font=ff) > s(300) and ff.size > s(18): ff = P.F(CONDB, ff.size - 2)
+                d.text((s(x), s(cy)), name, font=ff, anchor=anc, fill=WHITE)
+            if m.get("score"):
+                txt, bg, fg = m["score"].replace(" ", ""), (240, 244, 252), (12, 22, 60)
+                txt = txt.replace("-", " - ")
+            else:
+                txt = "TBD" if m.get("tbd") else m["t"].astimezone(tzinfo).strftime("%H:%M")
+                bg, fg = (255, 214, 64), (12, 22, 60)
+            bh = min(56, rh * .72)
+            d.rounded_rectangle([s(470), s(cy - bh / 2), s(610), s(cy + bh / 2)], radius=s(10), fill=bg)
+            d.text((s(540), s(cy + 1)), txt, font=fbox, anchor="mm", fill=fg)
+            y += rh
+    return im.convert("RGB")
+
+
+_FETCH = [None]   # set by fixtures.py (sp.fetch_logo)
