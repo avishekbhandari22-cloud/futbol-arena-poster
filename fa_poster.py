@@ -118,12 +118,12 @@ def _top(im, lg, fetch):
     import stadium as ST
     em = ST.STYLE.get(lg, {}).get("emblem")
     logo = fetch(ST.LEAGUE_LOGO.format(id=em), s(118)) if (fetch and em) else None
-    if logo is not None:
-        logo = logo.convert("RGBA"); logo.putalpha(logo.split()[3].point(lambda v: 0 if v < 24 else v))
-        a = logo.split()[3].point(lambda v: 255 if v > 200 else 0).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(s(6)))
-        halo = Image.new("RGBA", logo.size, (255, 255, 255, 0)); halo.putalpha(a.point(lambda v: int(v * .85)))
-        x = s(540) - logo.width // 2; y = s(78) - logo.height // 2
-        im.alpha_composite(halo, (x, y)); im.alpha_composite(logo, (x, y))
+    if logo is not None:   # all-white emblem like the Champions League logo on the reference
+        al = logo.convert("RGBA").split()[3].point(lambda v: 0 if v < 24 else v)
+        white = Image.new("RGBA", al.size, (255, 255, 255, 0)); white.putalpha(al)
+        sh = Image.new("RGBA", al.size, (0, 0, 30, 0)); sh.putalpha(al.filter(ImageFilter.GaussianBlur(s(4))).point(lambda v: int(v * .7)))
+        x = s(540) - al.width // 2; y = s(78) - al.height // 2
+        im.alpha_composite(sh, (x, y + s(4))); im.alpha_composite(white, (x, y))
     else:
         _ball(im, 540, 78, 50)
     _shadow_text(im, (s(540), s(162)), NAME.get(lg, ""), FT(BLACK, 38), WHITE, sh=3, blur=3)
