@@ -110,7 +110,16 @@ def _crest(im, fetch, url, cx, cy, size, name=""):
     a = lg.split()[3].point(lambda v: 255 if v > 120 else 0).filter(ImageFilter.GaussianBlur(max(1, s(size) * .035)))
     shd = Image.new("RGBA", lg.size, (0, 6, 30, 0)); shd.putalpha(a.point(lambda v: int(v * .6)))
     x, y = s(cx) - lg.width // 2, s(cy) - lg.height // 2
-    im.alpha_composite(shd, (x, y + int(max(1, s(size) * .03)))); im.alpha_composite(lg, (x, y))
+    from PIL import ImageStat
+    al = lg.split()[3].point(lambda v: 255 if v > 128 else 0)
+    lum = ImageStat.Stat(lg.convert("L"), al).mean[0] if al.getbbox() else 255
+    if lum < 75:   # dark crest (e.g. Spurs navy): soft white glow so it stays visible on blue
+        g = Image.new("RGBA", lg.size, (255, 255, 255, 0))
+        g.putalpha(al.filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(max(2, s(size) * .07))).point(lambda v: min(255, int(v * 1.3))))
+        im.alpha_composite(g, (x, y))
+    else:
+        im.alpha_composite(shd, (x, y + int(max(1, s(size) * .03))))
+    im.alpha_composite(lg, (x, y))
 
 
 def _top(im, lg, fetch):
