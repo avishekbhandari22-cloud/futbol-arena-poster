@@ -106,7 +106,8 @@ def _crest(im, fetch, url, cx, cy, size, name=""):
         d.text((s(size) / 2, s(size) / 2), t, font=FT(BLACK, size * .36), anchor="mm", fill=WHITE)
     lg = lg.convert("RGBA")
     # soft white halo so dark crests still read on navy
-    a = lg.split()[3].filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(s(size) * .04))
+    lg.putalpha(lg.split()[3].point(lambda v: 0 if v < 24 else v))   # drop the near-invisible box some ESPN logos carry
+    a = lg.split()[3].point(lambda v: 255 if v > 200 else 0).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(s(size) * .04))
     halo = Image.new("RGBA", lg.size, (255, 255, 255, 0)); halo.putalpha(a.point(lambda v: int(v * .45)))
     x, y = s(cx) - lg.width // 2, s(cy) - lg.height // 2
     im.alpha_composite(halo, (x, y)); im.alpha_composite(lg, (x, y))
@@ -118,8 +119,8 @@ def _top(im, lg, fetch):
     em = ST.STYLE.get(lg, {}).get("emblem")
     logo = fetch(ST.LEAGUE_LOGO.format(id=em), s(118)) if (fetch and em) else None
     if logo is not None:
-        logo = logo.convert("RGBA")
-        a = logo.split()[3].filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(s(6)))
+        logo = logo.convert("RGBA"); logo.putalpha(logo.split()[3].point(lambda v: 0 if v < 24 else v))
+        a = logo.split()[3].point(lambda v: 255 if v > 200 else 0).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(s(6)))
         halo = Image.new("RGBA", logo.size, (255, 255, 255, 0)); halo.putalpha(a.point(lambda v: int(v * .85)))
         x = s(540) - logo.width // 2; y = s(78) - logo.height // 2
         im.alpha_composite(halo, (x, y)); im.alpha_composite(logo, (x, y))
