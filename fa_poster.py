@@ -14,10 +14,13 @@ def s(v): return int(round(v * K))
 def FT(name, size): return P.F(name, max(6, s(size)))
 
 BLACK = "InterDisplay-Black.otf"; COND = "BarlowCondensed-ExtraBold.ttf"; CONDB = "BarlowCondensed-Bold.ttf"; POP = "Poppins-Bold.ttf"
-GOLD = (255, 214, 64); WHITE = (255, 255, 255); SILVER = (214, 222, 240)
+GOLD = (245, 200, 66); WHITE = (255, 255, 255); SILVER = (214, 222, 240)
+# Dec 18 2026: calm "matte night" palette (Amisha found the neon blue/magenta look cheap)
+BG0 = (6, 10, 20); BG1 = (13, 19, 34); PANEL = (13, 19, 33, 242); EDGE = (46, 60, 94); BAR = (22, 30, 52)
+RA = (18, 25, 43, 255); RB = (14, 20, 36, 255); RLEAD = (32, 42, 70, 255); LINE = (30, 40, 64); MUTED = (150, 164, 196)
 NAVY = (8, 20, 74); ROW = (14, 32, 104); ROW2 = (10, 25, 86); HEAD = (22, 52, 150); HI = (34, 76, 190)
 PTS = (255, 222, 0)   # bright yellow points, like the reference
-HOME_C = (192, 28, 72); AWAY_C = (38, 104, 225)
+HOME_C = (34, 46, 78); AWAY_C = (34, 46, 78)
 
 NAME = {"eng.1": "PREMIER LEAGUE", "esp.1": "LALIGA", "ita.1": "SERIE A", "ger.1": "BUNDESLIGA", "fra.1": "LIGUE 1",
         "ksa.1": "SAUDI PRO LEAGUE", "tur.1": "SÜPER LIG", "uefa.champions": "UEFA CHAMPIONS LEAGUE",
@@ -31,36 +34,22 @@ ZONES = {"eng.1": (4, 5, 3), "esp.1": (4, 5, 3), "ita.1": (4, 5, 3), "ger.1": (4
 
 
 def _bg(lg):
-    """Night stadium like the reference: lit crowd, floodlights, magenta side beams, pitch + ball at the bottom."""
+    """Matte night: near-black navy, one soft light from the top, faint pitch markings. No neon, no crowd dots."""
     Wp, Hp = s(W), s(H)
     im = Image.new("RGB", (Wp, Hp)); d = ImageDraw.Draw(im)
     for y in range(Hp):
         t = y / Hp
-        d.line([(0, y), (Wp, y)], fill=(int(8 + 14 * t), int(22 + 26 * t), int(78 + 60 * (1 - abs(t - .5)))))
-    lay = Image.new("RGB", (Wp // 2, Hp // 2), (0, 0, 0)); ld = ImageDraw.Draw(lay)
-    rnd = random.Random(11)
-    for _ in range(2600):  # crowd in the stands
-        x = rnd.randint(0, Wp // 2); y = rnd.randint(0, int(Hp * .62) // 2); r = rnd.choice((1, 1, 2, 2, 3))
-        v = rnd.randint(40, 150); ld.ellipse([x - r, y - r, x + r, y + r], fill=(v // 3, v // 2 + 10, v + 50))
-    for x, y, r in ((30, 150, 16), (110, 96, 14), (970, 96, 14), (1050, 150, 16), (300, 30, 9), (780, 30, 9)):
-        ld.ellipse([s(x) // 2 - s(r), s(y) // 2 - s(r) // 2, s(x) // 2 + s(r), s(y) // 2 + s(r) // 2], fill=(235, 245, 255))
-    for cx, sg in ((s(60) // 2, 1), (s(1020) // 2, -1)):  # light beams down from the floodlights
-        for k in range(4):
-            a = math.radians(62 + k * 8); ln = s(1600) // 2
-            ld.polygon([(cx, s(90) // 2), (cx + sg * ln * math.cos(a) - s(30) // 2, ln * math.sin(a)), (cx + sg * ln * math.cos(a) + s(30) // 2, ln * math.sin(a))], fill=(26, 48, 110))
-    lay = lay.filter(ImageFilter.GaussianBlur(s(3))).resize((Wp, Hp), Image.BILINEAR)
-    im = ImageChops.add(im, lay)
+        d.line([(0, y), (Wp, y)], fill=tuple(int(BG1[i] * (1 - t) + BG0[i] * t) for i in range(3)))
     g = Image.new("RGB", (Wp // 4, Hp // 4), (0, 0, 0)); gd = ImageDraw.Draw(g)
-    gd.ellipse([s(260) // 4, s(160) // 4, s(820) // 4, s(560) // 4], fill=(40, 70, 170))          # glow behind the score
-    for x0 in (-s(90), s(1010)):                                                                 # magenta side beams
-        gd.polygon([((x0) // 4, s(520) // 4), ((x0 + s(160)) // 4, s(560) // 4), ((x0 + s(160)) // 4, s(980) // 4), (x0 // 4, s(1020) // 4)], fill=(190, 40, 170))
-    g = g.filter(ImageFilter.GaussianBlur(s(40) // 4)).resize((Wp, Hp), Image.BILINEAR)
-    im = ImageChops.add(im, g)
-    pd = ImageDraw.Draw(im)
-    for y in range(s(1290), Hp):  # pitch
-        t = (y - s(1290)) / max(1, Hp - s(1290)); pd.line([(0, y), (Wp, y)], fill=(int(20 + 30 * t), int(90 + 60 * t), int(40 + 10 * t)))
-    im = im.convert("RGBA")
-    _ball(im, 540, 1395, 95)
+    gd.ellipse([s(140) // 4, -s(260) // 4, s(940) // 4, s(420) // 4], fill=(34, 46, 76))
+    g = g.filter(ImageFilter.GaussianBlur(s(60) // 4)).resize((Wp, Hp), Image.BILINEAR)
+    im = ImageChops.add(im, g).convert("RGBA")
+    lines = Image.new("RGBA", (Wp, Hp), (0, 0, 0, 0)); ld = ImageDraw.Draw(lines)
+    c = (255, 255, 255, 10)
+    ld.line([(0, s(900)), (Wp, s(900))], fill=c, width=s(3))
+    ld.ellipse([s(540 - 230), s(900 - 230), s(540 + 230), s(900 + 230)], outline=c, width=s(3))
+    ld.rectangle([s(-10), s(700), s(250), s(1100)], outline=c, width=s(3)); ld.rectangle([s(830), s(700), s(1090), s(1100)], outline=c, width=s(3))
+    im.alpha_composite(lines)
     return im
 
 
@@ -82,26 +71,21 @@ def _shadow_text(im, xy, txt, f, fill, anchor="mm", sh=6, blur=6, grad=None):
 
 
 def _brush(im, cx, cy, w, h, col, label):
-    """Painted name banner under each crest."""
-    b = Image.new("RGBA", (s(w + 40), s(h + 20)), (0, 0, 0, 0)); bd = ImageDraw.Draw(b)
-    rnd = random.Random(label)
-    for k in range(9):
-        y0 = s(10 + k * h / 9); y1 = s(10 + (k + 1.4) * h / 9)
-        x0 = s(rnd.randint(0, 26)); x1 = s(w + 40 - rnd.randint(0, 26))
-        bd.rectangle([x0, y0, x1, y1], fill=col + (255,))
-    b = b.filter(ImageFilter.GaussianBlur(1))
-    im.alpha_composite(b, (s(cx - (w + 40) / 2), s(cy - (h + 20) / 2)))
-    f = FT(POP, 34)
-    while ImageDraw.Draw(im).textlength(label, font=f) > s(w - 10) and f.size > s(20):
-        f = P.F(POP, f.size - 2)
-    _shadow_text(im, (s(cx), s(cy + 2)), label, f, WHITE, sh=2, blur=2)
+    """Clean name plate under each crest (dark slate, thin gold underline)."""
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([s(cx - w / 2), s(cy - h / 2 + 6), s(cx + w / 2), s(cy + h / 2 - 6)], radius=s(10), fill=col, outline=EDGE, width=s(2))
+    d.line([(s(cx - w / 2 + 24), s(cy + h / 2 - 7)), (s(cx + w / 2 - 24), s(cy + h / 2 - 7))], fill=GOLD, width=s(3))
+    f = FT(COND, 40)
+    while d.textlength(label.upper(), font=f) > s(w - 30) and f.size > s(20):
+        f = P.F(COND, f.size - 2)
+    d.text((s(cx), s(cy)), label.upper(), font=f, anchor="mm", fill=WHITE)
 
 
 def _crest(im, fetch, url, cx, cy, size, name=""):
     lg = fetch(url, s(size)) if url else None
     if lg is None:
         lg = Image.new("RGBA", (s(size), s(size)), (0, 0, 0, 0)); d = ImageDraw.Draw(lg)
-        d.ellipse([0, 0, s(size) - 1, s(size) - 1], fill=(40, 70, 160, 255), outline=WHITE, width=s(3))
+        d.ellipse([0, 0, s(size) - 1, s(size) - 1], fill=(34, 46, 78, 255), outline=(200, 210, 230), width=s(2))
         t = "".join(w[0] for w in name.split()[:2]).upper() or "?"
         d.text((s(size) / 2, s(size) / 2), t, font=FT(BLACK, size * .36), anchor="mm", fill=WHITE)
     lg = lg.convert("RGBA")
@@ -147,12 +131,12 @@ def _match(im, lg, m, fetch, mw):
     _crest(im, fetch, m.get("hlogo"), 205, cy, 200, m["home"]); _crest(im, fetch, m.get("alogo"), 875, cy, 200, m["away"])
     sc_txt = f"{m['hs']} - {m['as_']}"; fsc = FT(BLACK, 176)
     gm = Image.new("L", im.size, 0); ImageDraw.Draw(gm).text((s(540), s(cy + 6)), sc_txt, font=fsc, anchor="mm", fill=255)
-    im.paste((90, 150, 255), (0, 0), gm.filter(ImageFilter.GaussianBlur(s(18))).point(lambda v: int(v * .8)))
+    im.paste((70, 86, 130), (0, 0), gm.filter(ImageFilter.GaussianBlur(s(18))).point(lambda v: int(v * .6)))
     _shadow_text(im, (s(540), s(cy + 6)), sc_txt, fsc, WHITE, sh=6, blur=6, grad=((255, 255, 255), (228, 235, 248)))
     pl = Image.new("RGBA", (s(250), s(60)), (0, 0, 0, 0)); pd = ImageDraw.Draw(pl)
-    pd.polygon([(s(18), 0), (s(232), 0), (s(250), s(60)), (0, s(60))], fill=(236, 240, 248, 255))
+    pd.polygon([(s(18), 0), (s(232), 0), (s(250), s(60)), (0, s(60))], fill=GOLD + (255,))
     im.alpha_composite(pl, (s(540 - 125), s(442)))
-    d.text((s(540), s(473)), "Finished", font=FT(POP, 36), anchor="mm", fill=(12, 22, 60))
+    d.text((s(540), s(473)), "FULL TIME", font=FT(COND, 38), anchor="mm", fill=(10, 14, 26))
     _brush(im, 205, 474, 300, 64, HOME_C, m["home"]); _brush(im, 875, 474, 300, 64, AWAY_C, m["away"])
     sc = {m["hid"]: [], m["aid"]: []}
     for g in m.get("goals", []):
@@ -202,14 +186,12 @@ def _league_head(im, lg, y):
 def _table(im, lg, rows, fetch, top, bottom, start=1):
     d = ImageDraw.Draw(im)
     x0, x1 = 40, 1040
-    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle([s(x0 - 4), s(top - 4), s(x1 + 4), s(bottom + 4)], radius=s(30), outline=(120, 175, 255, 255), width=s(6))
-    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(9))))
-    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=(14, 34, 108, 232))
+    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=PANEL)
     im.alpha_composite(pan)
-    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), outline=(140, 185, 255), width=s(3))
+    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), outline=EDGE, width=s(2))
     _league_head(im, lg, top + 34)
     hy = top + 106
-    d.rectangle([s(x0 + 3), s(hy), s(x1 - 3), s(hy + 54)], fill=(34, 68, 175))
+    d.rectangle([s(x0 + 3), s(hy), s(x1 - 3), s(hy + 54)], fill=BAR)
     cols = {"#": 100, "P": 640, "W": 735, "D": 828, "L": 912, "PTS": 990}
     fh = FT(CONDB, 38)
     for k, x in cols.items(): d.text((s(x), s(hy + 28)), k, font=fh, anchor="mm", fill=WHITE)
@@ -218,10 +200,11 @@ def _table(im, lg, rows, fetch, top, bottom, start=1):
     fn = FT(CONDB, min(44, rh * .7)); fpts = FT(COND, min(48, rh * .76))
     for i, r in enumerate(rows):
         y = ry + i * rh; cy = y + rh / 2; pos = r["pos"]
-        fill = (54, 100, 220, 235) if pos == 1 else ((22, 48, 138, 215) if i % 2 == 0 else (17, 40, 120, 215))
+        fill = RLEAD if pos == 1 else (RA if i % 2 == 0 else RB)
         rl = Image.new("RGBA", (s(x1 - x0 - 6), s(rh - 2)), fill); im.alpha_composite(rl, (s(x0 + 3), s(y)))
         d = ImageDraw.Draw(im)
-        d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=(70, 112, 210), width=s(1.5))
+        if pos == 1: d.rectangle([s(x0 + 3), s(y), s(x0 + 9), s(y + rh - 2)], fill=GOLD)
+        d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=LINE, width=s(1.5))
         d.text((s(cols["#"]), s(cy)), str(pos), font=fn, anchor="mm", fill=WHITE)
         _crest(im, fetch, r.get("logo"), 172, cy, min(50, rh * .8), r["team"])
         name = r["team"]; f = fn
@@ -266,13 +249,11 @@ def render_fa_fixtures(lg, ms, mw, mode, tzinfo, zone):
     for x0, x1 in ((540 - tw / 2 - 90, 540 - tw / 2 - 20), (540 + tw / 2 + 20, 540 + tw / 2 + 90)):
         d.line([(s(x0), s(276)), (s(x1), s(276))], fill=PTS, width=s(4))
     top, bottom, x0, x1 = 318, 1326, 40, 1040
-    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle([s(x0 - 4), s(top - 4), s(x1 + 4), s(bottom + 4)], radius=s(30), outline=(120, 175, 255, 255), width=s(6))
-    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(9))))
-    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=(14, 34, 108, 232))
+    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), fill=PANEL)
     im.alpha_composite(pan); d = ImageDraw.Draw(im)
-    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), outline=(140, 185, 255), width=s(3))
+    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(26), outline=EDGE, width=s(2))
     note = f"Dates in {zone}" if mode == "results" else f"Kick-off times: {zone}"
-    d.text((s(540), s(top + 30)), note, font=FT(CONDB, 30), anchor="mm", fill=(200, 215, 245))
+    d.text((s(540), s(top + 30)), note, font=FT(CONDB, 30), anchor="mm", fill=MUTED)
     days = []
     for m in ms:
         k = m["t"].astimezone(tzinfo).date()
@@ -284,14 +265,14 @@ def render_fa_fixtures(lg, ms, mw, mode, tzinfo, zone):
     i = 0
     for k, lst in days:
         lab = f"{k:%A}, {k.day} {k:%B}".upper()
-        d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + DH - 2)], fill=(34, 68, 175))
-        d.text((s(540), s(y + DH / 2)), lab, font=FT(COND, 32), anchor="mm", fill=PTS)
+        d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + DH - 2)], fill=BAR)
+        d.text((s(540), s(y + DH / 2)), lab, font=FT(COND, 32), anchor="mm", fill=GOLD)
         y += DH
         for m in lst:
-            fill = (22, 48, 138, 215) if i % 2 == 0 else (17, 40, 120, 215); i += 1
+            fill = RA if i % 2 == 0 else RB; i += 1
             im.alpha_composite(Image.new("RGBA", (s(x1 - x0 - 6), s(rh - 2)), fill), (s(x0 + 3), s(y)))
             d = ImageDraw.Draw(im); cy = y + rh / 2
-            d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=(70, 112, 210), width=s(1.5))
+            d.line([(s(x0 + 3), s(y + rh - 1)), (s(x1 - 3), s(y + rh - 1))], fill=LINE, width=s(1.5))
             _crest(im, _FETCH[0], m.get("hl"), 92, cy, cr, m["h"]); _crest(im, _FETCH[0], m.get("al"), 988, cy, cr, m["a"])
             d = ImageDraw.Draw(im)
             for name, x, anc in ((m["h"], 442, "rm"), (m["a"], 638, "lm")):
@@ -299,11 +280,11 @@ def render_fa_fixtures(lg, ms, mw, mode, tzinfo, zone):
                 while d.textlength(name, font=ff) > s(300) and ff.size > s(18): ff = P.F(CONDB, ff.size - 2)
                 d.text((s(x), s(cy)), name, font=ff, anchor=anc, fill=WHITE)
             if m.get("score"):
-                txt, bg, fg = m["score"].replace(" ", ""), (240, 244, 252), (12, 22, 60)
+                txt, bg, fg = m["score"].replace(" ", ""), (245, 247, 252), (10, 14, 26)
                 txt = txt.replace("-", " - ")
             else:
                 txt = "TBD" if m.get("tbd") else m["t"].astimezone(tzinfo).strftime("%H:%M")
-                bg, fg = (255, 214, 64), (12, 22, 60)
+                bg, fg = GOLD, (10, 14, 26)
             bh = min(56, rh * .72)
             d.rounded_rectangle([s(470), s(cy - bh / 2), s(610), s(cy + bh / 2)], radius=s(10), fill=bg)
             d.text((s(540), s(cy + 1)), txt, font=fbox, anchor="mm", fill=fg)
