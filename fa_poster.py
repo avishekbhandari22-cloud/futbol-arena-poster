@@ -21,6 +21,10 @@ RA = (18, 25, 43, 255); RB = (14, 20, 36, 255); RLEAD = (32, 42, 70, 255); LINE 
 NAVY = (8, 20, 74); ROW = (14, 32, 104); ROW2 = (10, 25, 86); HEAD = (22, 52, 150); HI = (34, 76, 190)
 PTS = (255, 222, 0)   # bright yellow points, like the reference
 HOME_C = (34, 46, 78); AWAY_C = (34, 46, 78)
+DATE_C = (130, 200, 255); DATE_BAR = (20, 40, 70)   # sky-blue dates, so they stand apart from the gold kick-off times
+import datetime as _dt
+from zoneinfo import ZoneInfo as _ZI
+_NPT = _ZI("Asia/Kathmandu")
 
 NAME = {"eng.1": "PREMIER LEAGUE", "esp.1": "LALIGA", "ita.1": "SERIE A", "ger.1": "BUNDESLIGA", "fra.1": "LIGUE 1",
         "ksa.1": "SAUDI PRO LEAGUE", "tur.1": "SÜPER LIG", "uefa.champions": "UEFA CHAMPIONS LEAGUE",
@@ -265,8 +269,15 @@ def render_fa_fixtures(lg, ms, mw, mode, tzinfo, zone):
     i = 0
     for k, lst in days:
         lab = f"{k:%A}, {k.day} {k:%B}".upper()
-        d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + DH - 2)], fill=BAR)
-        d.text((s(540), s(y + DH / 2)), lab, font=FT(COND, 32), anchor="mm", fill=GOLD)
+        if _dt.datetime.now(_NPT).date() > _dt.date(2026, 12, 18):
+            # Dec 18 2026 (Amisha): date and kick-off time were both gold and hard to tell apart.
+            # Dates are now sky-blue on a blue-slate band; the time box stays gold.
+            d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + DH - 2)], fill=DATE_BAR)
+            d.rectangle([s(x0 + 3), s(y + DH - 5), s(x1 - 3), s(y + DH - 2)], fill=DATE_C)
+            d.text((s(540), s(y + DH / 2 - 1)), lab, font=FT(COND, 32), anchor="mm", fill=DATE_C)
+        else:
+            d.rectangle([s(x0 + 3), s(y), s(x1 - 3), s(y + DH - 2)], fill=BAR)
+            d.text((s(540), s(y + DH / 2)), lab, font=FT(COND, 32), anchor="mm", fill=GOLD)
         y += DH
         for m in lst:
             fill = RA if i % 2 == 0 else RB; i += 1
