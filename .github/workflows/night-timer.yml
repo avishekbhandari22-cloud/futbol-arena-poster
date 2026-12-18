@@ -69,14 +69,16 @@ jobs:
               nxt = min([tick] + upcoming)
               wait = (nxt - n).total_seconds()
               left = LIMIT - (time.time() - START)
+              # weekly posts must wake the timer too, before any hand-over (Dec 18: the Friday 09:50 post was slept through)
+              for wd2, hm2 in ((4, 590), (6, 380), (0, 380), (0, 860), (3, 335), (4, 270), (4, 300)):
+                  w = n.replace(hour=hm2 // 60, minute=hm2 % 60, second=0, microsecond=0)
+                  if n.weekday() == wd2 and n < w:
+                      nxt = min(nxt, w); wait = (nxt - n).total_seconds()
               if wait > left:
                   time.sleep(max(0, left - 60))
                   print("Handing over to a fresh timer run before the 6 h limit.", flush=True)
                   run("night-timer.yml")
                   break
-              fr = n.replace(hour=9, minute=50, second=0, microsecond=0)
-              if n.weekday() == 4 and n < fr and n.date() not in fired:
-                  nxt = min(nxt, fr); wait = (nxt - n).total_seconds()
               print(f"next event at {nxt:%H:%M} Nepal (in {int(wait // 60)} min)", flush=True)
               time.sleep(min(max(0, wait), 1800))   # wake at least every 30 min to pick up new one-off posts
               if now() >= tick and tick <= nxt:
