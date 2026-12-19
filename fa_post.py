@@ -6,7 +6,7 @@ Needs FB_PAGE_ID and FB_PAGE_TOKEN (Futbol Arena); without them it only builds t
 Never posts the same league + table twice (state/posted_fa.json)."""
 import argparse, datetime as dt, json, os, random, sys, time
 import standings_post as sp
-import fa_poster as FA
+import fa_poster2 as FA   # Dec 19 2026: new match + table design (fa_poster2.py), approved by Amisha
 import cups
 
 STATE = "state/posted_fa.json"
