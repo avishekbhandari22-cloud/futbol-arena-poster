@@ -34,8 +34,12 @@ NAME = {"eng.1": "PREMIER LEAGUE", "esp.1": "LALIGA", "ita.1": "SERIE A", "ger.1
         "ksa.1": "SAUDI PRO LEAGUE", "tur.1": "SÜPER LIG", "uefa.champions": "UEFA CHAMPIONS LEAGUE",
         "uefa.europa": "UEFA EUROPA LEAGUE", "uefa.europa.conf": "UEFA CONFERENCE LEAGUE"}
 ACCENT = {"eng.1": (140, 90, 255), "esp.1": (255, 75, 95), "ita.1": (0, 170, 255), "ger.1": (240, 60, 60),
-          "fra.1": (70, 130, 255), "ksa.1": (40, 200, 130), "tur.1": (255, 100, 50), "uefa.champions": (70, 130, 255),
+          "fra.1": (70, 130, 255), "ksa.1": (255, 185, 30), "tur.1": (255, 100, 50), "uefa.champions": (70, 130, 255),
           "uefa.europa": (255, 140, 30), "uefa.europa.conf": (40, 210, 130)}
+# Dec 19 2026 (Amisha): Saudi Pro League in a rich yellow/gold theme - stronger glow and gold panel edges
+GLOWK = {"ksa.1": .55}
+GOLD_EDGE = {"ksa.1": (150, 112, 30)}
+def _edge(lg): return GOLD_EDGE.get(lg, EDGE)
 # (last Champions League place, last Europa League place, relegation places) - same numbers as fa_poster.ZONES
 ZONES = {"eng.1": (4, 5, 3), "esp.1": (4, 5, 3), "ita.1": (4, 5, 3), "ger.1": (4, 5, 3), "fra.1": (3, 4, 2),
          "ksa.1": (3, 0, 3), "tur.1": (2, 3, 3), "uefa.champions": (8, 24, 0), "uefa.europa": (8, 24, 0),
@@ -53,7 +57,7 @@ def _bg(lg):
         d.line([(0, y), (Wp, y)], fill=tuple(int(BG1[i] * (1 - t) + BG0[i] * t) for i in range(3)))
     a = ACCENT.get(lg, (60, 120, 255))
     g = Image.new("RGB", (Wp // 4, Hp // 4), (0, 0, 0)); gd = ImageDraw.Draw(g)
-    gd.ellipse([s(60) // 4, -s(340) // 4, s(1020) // 4, s(420) // 4], fill=tuple(int(c * .36) for c in a))
+    gd.ellipse([s(60) // 4, -s(340) // 4, s(1020) // 4, s(420) // 4], fill=tuple(int(c * GLOWK.get(lg, .36)) for c in a))
     g = g.filter(ImageFilter.GaussianBlur(s(70) // 4)).resize((Wp, Hp), Image.BILINEAR)
     im = ImageChops.add(im, g).convert("RGBA")
     # faint pitch lines behind the match card
@@ -223,7 +227,7 @@ def _match(im, lg, m, fetch, mw, top=132):
     cd.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(24), fill=CARD)
     im.alpha_composite(card)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(24), outline=EDGE, width=s(2))
+    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(24), outline=_edge(lg), width=s(2))
     # FULL TIME pill on the top edge
     d.rounded_rectangle([s(540 - 78), s(top - 17), s(540 + 78), s(top + 17)], radius=s(17), fill=GOLD)
     d.text((s(540), s(top + 1)), "FULL TIME", font=FT(COND, 26), anchor="mm", fill=(12, 16, 28))
@@ -268,7 +272,7 @@ def _table(im, lg, rows, fetch, top, bottom, featured=(), title="LEAGUE TABLE", 
     pan = Image.new("RGBA", im.size, (0, 0, 0, 0))
     ImageDraw.Draw(pan).rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(24), fill=PANEL)
     im.alpha_composite(pan); d = ImageDraw.Draw(im)
-    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(24), outline=EDGE, width=s(2))
+    d.rounded_rectangle([s(x0), s(top), s(x1), s(bottom)], radius=s(24), outline=_edge(lg), width=s(2))
     # title row
     ty = top + 34
     d.rounded_rectangle([s(x0 + 32), s(ty - 13), s(x0 + 40), s(ty + 13)], radius=s(2), fill=PTS)
