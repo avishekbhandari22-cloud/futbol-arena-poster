@@ -187,8 +187,9 @@ def brush(im, cx, cy, w, h, col, seed=3):
 
 
 def chrome_score(im, cx, cy, hs, as_):
-    """Bold chrome numerals like the Lazio example: heavy geometric figures, bright silver with a sharp dark
-    horizon line across the middle, a thin dark-navy outline and a soft drop shadow; a short chrome dash between."""
+    """Bold chrome numerals like the Lazio example: pure bright white figures with a slim silver horizon line,
+    a crisp dark-navy outline and a strong drop shadow; a short chrome dash between. Drawn after the colour
+    pass so the white stays pure white."""
     f = PO(150)
     W2, H2 = im.size
     parts = [(cx - 112, str(hs)), (cx + 112, str(as_))]
@@ -196,15 +197,15 @@ def chrome_score(im, cx, cy, hs, as_):
     for x, t in parts:
         md.text((s(x), s(cy)), t, font=f, fill=255, anchor="mm")
     md.rounded_rectangle([s(cx - 28), s(cy - 6), s(cx + 28), s(cy + 12)], s(4), fill=255)
-    edge = mask.filter(ImageFilter.MaxFilter(9))
-    bb = edge.getbbox() or (0, 0, W2, H2)
-    sh = Image.new("RGBA", (W2, H2), (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(edge, s(4), s(9)).filter(ImageFilter.GaussianBlur(s(9))).point(lambda v: int(v * .8)))
+    edge = mask.filter(ImageFilter.MaxFilter(13))
+    bb = mask.getbbox() or (0, 0, W2, H2)
+    sh = Image.new("RGBA", (W2, H2), (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(edge, s(5), s(11)).filter(ImageFilter.GaussianBlur(s(8))).point(lambda v: int(v * .92)))
     im.alpha_composite(sh)
-    out = Image.new("RGBA", (W2, H2), (8, 14, 40, 255)); out.putalpha(edge); im.alpha_composite(out)
+    out = Image.new("RGBA", (W2, H2), (6, 10, 30, 255)); out.putalpha(edge); im.alpha_composite(out)
     top, bot = bb[1], bb[3]; hgt = max(1, bot - top)
     g = Image.new("RGB", (1, 512))
-    stops = [(0, (255, 255, 255)), (.40, (236, 239, 245)), (.49, (190, 196, 208)), (.50, (96, 104, 122)),
-             (.56, (150, 158, 174)), (.80, (226, 230, 238)), (1, (255, 255, 255))]
+    stops = [(0, (255, 255, 255)), (.46, (255, 255, 255)), (.495, (226, 230, 238)), (.50, (150, 158, 176)),
+             (.53, (214, 219, 230)), (.62, (250, 251, 253)), (1, (255, 255, 255))]
     for y in range(512):
         u = y / 511
         for (a, ca), (b, cb) in zip(stops, stops[1:]):
@@ -212,9 +213,16 @@ def chrome_score(im, cx, cy, hs, as_):
                 g.putpixel((0, y), grad(ca, cb, (u - a) / max(1e-6, b - a))); break
     full = Image.new("RGB", (W2, H2), (255, 255, 255)); full.paste(g.resize((W2, hgt)), (0, top))
     full = full.convert("RGBA"); full.putalpha(mask); im.alpha_composite(full)
-    # thin inner highlight along the top edges
-    hi = ImageChops.subtract(mask, ImageChops.offset(mask, 0, s(3)))
-    hl = Image.new("RGBA", (W2, H2), (255, 255, 255, 0)); hl.putalpha(hi.point(lambda v: int(v * .7))); im.alpha_composite(hl)
+
+
+def white_text(im, xy, t, f, anchor="mm"):
+    """Crisp pure-white text with a thin dark outline and a soft dark shadow, so it stands off any background."""
+    m = Image.new("L", im.size, 0)
+    ImageDraw.Draw(m).text((s(xy[0]), s(xy[1] + 3)), t, font=f, anchor=anchor, fill=255, stroke_width=s(2))
+    blk = Image.new("RGBA", im.size, (4, 8, 24, 0)); blk.putalpha(m.filter(ImageFilter.GaussianBlur(s(4))).point(lambda v: int(v * .95)))
+    im.alpha_composite(blk)
+    ImageDraw.Draw(im).text((s(xy[0]), s(xy[1])), t, font=f, fill=(255, 255, 255), anchor=anchor,
+                            stroke_width=s(1.6), stroke_fill=(8, 12, 32))
 
 
 def silver_bar(im, cx, cy, w, h, label):
@@ -283,7 +291,7 @@ def render(lg, m, rows, fetch, mw):
         lg_img = fetch(m.get(key), 500) if (fetch and m.get(key)) else None
         if not paste_logo(im, lg_img, cx, cy - 10, 200, shadow=True):
             RC.initials(D(im), cx, cy - 10, nm, 170, col)
-    chrome_score(im, 540, cy - 24, m["hs"], m["as_"])
+    late = [lambda o: chrome_score(o, 540, cy - 24, m["hs"], m["as_"])]
     silver_bar(im, 540, cy + 70, 270, 50, "FULL-TIME")
     ny = cy + 138
     for cx, nm, col, sd in ((205, m["home"], m["hcol"], 5), (875, m["away"], m["acol"], 9)):
@@ -293,13 +301,19 @@ def render(lg, m, rows, fetch, mw):
         text_sh(im, (cx, ny + 2), nm, f, WHITE if lum(c) < 185 else (16, 18, 28), sh=2)
     gy = ny + 58
     hl, al = gline(m.get("hgoals", [])), gline(m.get("agoals", []))
-    fg = BC("Bold", 29)
-    for i, t in enumerate(hl[:3]):
-        text_sh(im, (505, gy + i * 34), t, D(im).fit(t, lambda z: BC("Bold", z), 29, 400), WHITE, anchor="rm", sh=2)
-    for i, t in enumerate(al[:3]):
-        text_sh(im, (575, gy + i * 34), t, D(im).fit(t, lambda z: BC("Bold", z), 29, 400), WHITE, anchor="lm", sh=2)
     n = max(len(hl[:3]), len(al[:3]), 1)
-    ImageDraw.Draw(im).line([(s(540), s(gy - 14)), (s(540), s(gy + (n - 1) * 34 + 14))], fill=(230, 236, 250), width=s(2))
+    # soft dark band behind the scorers for contrast
+    band = Image.new("L", im.size, 0)
+    ImageDraw.Draw(band).rounded_rectangle([s(150), s(gy - 26), s(930), s(gy + (n - 1) * 34 + 26)], s(30), fill=120)
+    dk = Image.new("RGBA", im.size, (4, 8, 26, 0)); dk.putalpha(band.filter(ImageFilter.GaussianBlur(s(22))))
+    im.alpha_composite(dk)
+    for i, t in enumerate(hl[:3]):
+        fnt = D(im).fit(t, lambda z: BC("ExtraBold", z), 31, 400)
+        late.append(lambda o, i=i, t=t, fnt=fnt: white_text(o, (505, gy + i * 34), t, fnt, anchor="rm"))
+    for i, t in enumerate(al[:3]):
+        fnt = D(im).fit(t, lambda z: BC("ExtraBold", z), 31, 400)
+        late.append(lambda o, i=i, t=t, fnt=fnt: white_text(o, (575, gy + i * 34), t, fnt, anchor="lm"))
+    late.append(lambda o: ImageDraw.Draw(o).line([(s(540), s(gy - 14)), (s(540), s(gy + (n - 1) * 34 + 14))], fill=(255, 255, 255), width=s(2)))
     # ---- league table
     hy = max(gy + (n - 1) * 34 + 50, 590)
     px0, px1 = 42, 1038
@@ -367,5 +381,7 @@ def render(lg, m, rows, fetch, mw):
         y += rh
     bottom_flag(im, pal)
     out = ImageEnhance.Color(im.convert("RGB")).enhance(1.32)
-    out = ImageEnhance.Contrast(out).enhance(1.08)
-    return ImageEnhance.Sharpness(out).enhance(1.15)
+    out = ImageEnhance.Contrast(out).enhance(1.08).convert("RGBA")
+    for fn in late:
+        fn(out)
+    return ImageEnhance.Sharpness(out.convert("RGB")).enhance(1.15)
