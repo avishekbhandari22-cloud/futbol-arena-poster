@@ -287,43 +287,28 @@ def name_text(im, cx, cy, t, f):
 
 
 def chrome_score(im, cx, cy, hs, as_):
-    """Bold chrome numerals like the Lazio example: pure bright white figures with a slim silver horizon line,
-    a crisp dark-navy outline and a strong drop shadow; a short chrome dash between. Drawn after the colour
-    pass so the white stays pure white."""
-    f = PO(150)
+    """Score in solid flat pure white (#FFFFFF), heavy bold sans, like Amisha's reference: no chrome, no gradient,
+    no glow, no outline, no line across the middle. Only a soft shadow sits behind it, never over the fill."""
+    f = IN(160)
     W2, H2 = im.size
-    parts = [(cx - 112, str(hs)), (cx + 112, str(as_))]
     mask = Image.new("L", (W2, H2), 0); md = ImageDraw.Draw(mask)
-    for x, t in parts:
+    for x, t in ((cx - 118, str(hs)), (cx + 118, str(as_))):
         md.text((s(x), s(cy)), t, font=f, fill=255, anchor="mm")
-    md.rounded_rectangle([s(cx - 28), s(cy - 6), s(cx + 28), s(cy + 12)], s(4), fill=255)
-    edge = mask.filter(ImageFilter.MaxFilter(5))
-    bb = mask.getbbox() or (0, 0, W2, H2)
-    glow = Image.new("RGBA", (W2, H2), (255, 255, 255, 0)); glow.putalpha(mask.filter(ImageFilter.GaussianBlur(s(14))).point(lambda v: int(v * .35)))
-    im.alpha_composite(glow)
-    sh = Image.new("RGBA", (W2, H2), (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(mask, s(2), s(4)).filter(ImageFilter.GaussianBlur(s(4))).point(lambda v: int(v * .35)))
+    md.rounded_rectangle([s(cx - 30), s(cy - 7), s(cx + 30), s(cy + 11)], s(9), fill=255)
+    sh = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
+    sh.putalpha(ImageChops.offset(mask, s(3), s(6)).filter(ImageFilter.GaussianBlur(s(6))).point(lambda v: int(v * .45)))
     im.alpha_composite(sh)
-    out = Image.new("RGBA", (W2, H2), (20, 30, 70, 255)); out.putalpha(edge.point(lambda v: int(v * .85))); im.alpha_composite(out)
-    top, bot = bb[1], bb[3]; hgt = max(1, bot - top)
-    g = Image.new("RGB", (1, 512))
-    stops = [(0, (255, 255, 255)), (.46, (255, 255, 255)), (.495, (226, 230, 238)), (.50, (150, 158, 176)),
-             (.53, (214, 219, 230)), (.62, (250, 251, 253)), (1, (255, 255, 255))]
-    for y in range(512):
-        u = y / 511
-        for (a, ca), (b, cb) in zip(stops, stops[1:]):
-            if a <= u <= b:
-                g.putpixel((0, y), grad(ca, cb, (u - a) / max(1e-6, b - a))); break
-    full = Image.new("RGB", (W2, H2), (255, 255, 255)); full.paste(g.resize((W2, hgt)), (0, top))
-    full = full.convert("RGBA"); full.putalpha(mask); im.alpha_composite(full)
+    white = Image.new("RGBA", (W2, H2), (255, 255, 255, 255)); white.putalpha(mask)
+    im.alpha_composite(white)
 
 
 def white_text(im, xy, t, f, anchor="mm"):
-    """Clean bright white text with only a very light soft shadow."""
+    """Solid flat pure white text (#FFFFFF), with only a soft shadow behind it."""
     m = Image.new("L", im.size, 0)
-    ImageDraw.Draw(m).text((s(xy[0]), s(xy[1] + 2)), t, font=f, anchor=anchor, fill=255)
-    blk = Image.new("RGBA", im.size, (0, 0, 0, 0)); blk.putalpha(m.filter(ImageFilter.GaussianBlur(s(2))).point(lambda v: int(v * .38)))
+    ImageDraw.Draw(m).text((s(xy[0] + 1), s(xy[1] + 2)), t, font=f, anchor=anchor, fill=255)
+    blk = Image.new("RGBA", im.size, (0, 0, 0, 0)); blk.putalpha(m.filter(ImageFilter.GaussianBlur(s(2.5))).point(lambda v: int(v * .5)))
     im.alpha_composite(blk)
-    ImageDraw.Draw(im).text((s(xy[0]), s(xy[1])), t, font=f, fill=(255, 255, 255), anchor=anchor)
+    ImageDraw.Draw(im).text((s(xy[0]), s(xy[1])), t, font=f, fill=(255, 255, 255, 255), anchor=anchor)
 
 
 def silver_bar(im, cx, cy, w, h, label):
@@ -411,14 +396,14 @@ def render(lg, m, rows, fetch, mw):
     hl, al = gline(m.get("hgoals", [])), gline(m.get("agoals", []))
     n = max(len(hl[:3]), len(al[:3]), 1)
     for i, t in enumerate(hl[:3]):
-        fnt = D(im).fit(t, lambda z: BC("ExtraBold", z), 31, 400)
-        late.append(lambda o, i=i, t=t, fnt=fnt: white_text(o, (505, gy + i * 34), t, fnt, anchor="rm"))
+        fnt = D(im).fit(t, lambda z: PO(z), 28, 410)
+        late.append(lambda o, i=i, t=t, fnt=fnt: white_text(o, (510, gy + i * 36), t, fnt, anchor="rm"))
     for i, t in enumerate(al[:3]):
-        fnt = D(im).fit(t, lambda z: BC("ExtraBold", z), 31, 400)
-        late.append(lambda o, i=i, t=t, fnt=fnt: white_text(o, (575, gy + i * 34), t, fnt, anchor="lm"))
-    late.append(lambda o: ImageDraw.Draw(o).line([(s(540), s(gy - 14)), (s(540), s(gy + (n - 1) * 34 + 14))], fill=(255, 255, 255), width=s(2)))
+        fnt = D(im).fit(t, lambda z: PO(z), 28, 410)
+        late.append(lambda o, i=i, t=t, fnt=fnt: white_text(o, (570, gy + i * 36), t, fnt, anchor="lm"))
+    late.append(lambda o: ImageDraw.Draw(o).line([(s(540), s(gy - 14)), (s(540), s(gy + (n - 1) * 36 + 14))], fill=(255, 255, 255), width=s(2)))
     # ---- league table
-    hy = max(gy + (n - 1) * 34 + 50, 590)
+    hy = max(gy + (n - 1) * 36 + 50, 590)
     px0, px1 = 42, 1038
     # glossy panel
     ty0 = hy - 30
@@ -484,7 +469,8 @@ def render(lg, m, rows, fetch, mw):
         y += rh
     bottom_flag(im, pal)
     out = ImageEnhance.Color(im.convert("RGB")).enhance(1.32)
-    out = ImageEnhance.Contrast(out).enhance(1.08).convert("RGBA")
-    for fn in late:
+    out = ImageEnhance.Contrast(out).enhance(1.08)
+    out = ImageEnhance.Sharpness(out).enhance(1.15).convert("RGBA")
+    for fn in late:  # score, scorers and club names go on last, so their white stays pure #FFFFFF
         fn(out)
-    return ImageEnhance.Sharpness(out.convert("RGB")).enhance(1.15)
+    return out.convert("RGB")
