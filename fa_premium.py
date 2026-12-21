@@ -153,6 +153,10 @@ def render(lg, m, rows, fetch, mw):
     em = fetch(LEAGUE_LOGO.format(id=EMBLEM.get(lg)), 300) if fetch else None
     if em is not None:
         a = trim(em.convert("RGBA")); k = s(70) / max(a.width, a.height)
+        from PIL import ImageStat
+        al = a.split()[3].point(lambda v: 255 if v > 128 else 0)
+        if al.getbbox() and ImageStat.Stat(a.convert("L"), al).mean[0] < 110:  # dark emblem (e.g. Premier League): draw it white
+            wt = Image.new("RGBA", a.size, (255, 255, 255, 0)); wt.putalpha(a.split()[3]); a = wt
         a = a.resize((max(1, int(a.width * k)), max(1, int(a.height * k))), Image.LANCZOS)
         im.alpha_composite(a, (s(52 + 31) - a.width // 2, s(72) - a.height // 2)); tx0 = 128
     else:

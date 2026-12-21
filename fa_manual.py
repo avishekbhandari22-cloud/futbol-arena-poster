@@ -22,16 +22,12 @@ def scorers(comp, tid):
         ath = (det.get("athletesInvolved") or [{}])[0]
         nm = ath.get("displayName") or ath.get("shortName") or "Goal"
         tag = " (OG)" if det.get("ownGoal") else (" (P)" if det.get("penaltyKick") else "")
-        k = nm + tag
-        if k not in by:
-            by[k] = []; order.append(k)
+        if nm not in by:
+            by[nm] = []; order.append(nm)
         mn = ((det.get("clock") or {}).get("displayValue", "") or "").replace("'", "").strip()
-        by[k].append(f"{mn}'" if mn else "")
-    out = []
-    for k in order:
-        nm, tag = (k[:-5], k[-5:]) if k.endswith(" (OG)") else ((k[:-4], k[-4:]) if k.endswith(" (P)") else (k, ""))
-        out.append(f"{nm} {', '.join(x for x in by[k] if x)}{tag}".strip())
-    return out
+        by[nm].append((f"{mn}'" if mn else "") + tag)
+    # one line per player: "Bruno Fernandes 45+4' (P), 52'"
+    return [f"{nm} {', '.join(x.strip() for x in by[nm] if x.strip())}".strip() for nm in order]
 
 
 def match_info(lg, ev_id, now):
