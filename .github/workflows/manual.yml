@@ -1,0 +1,24 @@
+name: Futbol Arena pictures for posting by hand
+# Builds pictures and captions only (fa_manual.py) and puts them on the manual-preview branch. Never posts.
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: "league codes", default: "eng.1,esp.1,ita.1,ger.1,fra.1,ksa.1,tur.1" }
+      hours: { description: "games finished in the last N hours", default: "30" }
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: python fa_manual.py --only "${{ inputs.only }}" --hours "${{ inputs.hours }}"
+      - name: Put the pictures on the manual-preview branch
+        run: |
+          mkdir -p /tmp/p && cp out/*_fam_* /tmp/p/ && cd /tmp/p && git init -q && git checkout -q -b manual-preview
+          git config user.name "poster-bot"; git config user.email "poster-bot@users.noreply.github.com"
+          git add -A && git commit -qm "manual pictures" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" manual-preview
