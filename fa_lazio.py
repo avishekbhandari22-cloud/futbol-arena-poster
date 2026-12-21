@@ -157,33 +157,115 @@ def bottom_flag(im, pal):
     im.alpha_composite(lay)
 
 
+def _sat(c):
+    mx, mn = max(c), min(c)
+    return 0 if mx == 0 else (mx - mn) / mx
+
+
+def _ok(c):
+    return c is not None and _sat(c) >= .38 and 45 <= lum(c) <= 165
+
+
+def _crest_colour(img):
+    """Most common strong colour in a crest (ignores white, black, grey and see-through pixels)."""
+    if img is None:
+        return None
+    sm = img.convert("RGBA").resize((64, 64))
+    bins = {}
+    for r, g, b_, a in sm.getdata():
+        if a < 200:
+            continue
+        c = (r, g, b_)
+        if _sat(c) < .45 or max(c) < 70:
+            continue
+        k = (r // 32, g // 32, b_ // 32)
+        e = bins.setdefault(k, [0, 0, 0, 0]); e[0] += r; e[1] += g; e[2] += b_; e[3] += 1
+    if not bins:
+        return None
+    e = max(bins.values(), key=lambda v: v[3])
+    if e[3] < 40:
+        return None
+    return tuple(int(v / e[3]) for v in e[:3])
+
+
+def banner_colour(col, col2, crest):
+    """A strong, mid-dark colour for the name banner so pure white text always reads: the club colour if it is
+    strong; near-black clubs keep a glossy black; otherwise the alternate colour or the crest's main colour."""
+    if col is not None and lum(col) < 45:
+        return (26, 28, 36)
+    for c in (col, col2, _crest_colour(crest)):
+        if c is None:
+            continue
+        if _ok(c):
+            return c
+        if _sat(c) >= .38 and lum(c) > 165:   # strong but light: darken it
+            return grad(c, (0, 0, 0), .38)
+    return (26, 28, 36)
+
+
 def brush(im, cx, cy, w, h, col, seed=3):
-    """A brush-stroke banner in the club's colour (rough ends, a few loose streaks)."""
+    """A bold paint-swipe banner in the club's colour, like the Lazio example: a thick vivid stroke with a slight
+    upward slant, wavy top and bottom edges, ragged bristle 'fingers' at both ends and streaky paint texture."""
     rnd = random.Random(seed)
-    Wb, Hb = s(w + 60), s(h + 30)
+    pad = 50
+    Wb, Hb = s(w + 2 * pad), s(h + 50)
     m = Image.new("L", (Wb, Hb), 0); md = ImageDraw.Draw(m)
-    for yy in range(s(15), s(15 + h)):
-        t = (yy - s(15)) / s(h)
-        jl = rnd.uniform(0, 26) + 14 * abs(t - .5)
-        jr = rnd.uniform(0, 26) + 14 * abs(t - .5)
-        md.line([(s(30) + s(jl), yy), (Wb - s(30) - s(jr), yy)], fill=255)
-    for _ in range(9):  # loose bristle streaks past the ends
-        yy = rnd.uniform(15, 15 + h); L = rnd.uniform(14, 36)
-        x0 = rnd.choice([rnd.uniform(4, 30), rnd.uniform(w + 30 - L, w + 56 - L)])
-        md.line([(s(x0), s(yy)), (s(x0 + L), s(yy))], fill=200, width=s(rnd.uniform(1.5, 3.5)))
-    m = m.filter(ImageFilter.GaussianBlur(s(.6)))
-    fill = Image.new("RGBA", (Wb, Hb)); fd = ImageDraw.Draw(fill)
-    hi = grad(col, (255, 255, 255), .28); lo = grad(col, (0, 0, 0), .25)
-    for yy in range(Hb):
-        t = yy / Hb
-        fd.line([(0, yy), (Wb, yy)], fill=grad(hi, lo, t) + (255,))
-    # dry-brush texture
-    tx = Image.effect_noise((Wb, Hb), 40).point(lambda v: 255 if v > 150 else 235)
-    fill.putalpha(ImageChops.multiply(m, tx))
-    sh = Image.new("RGBA", (Wb, Hb), (0, 0, 0, 0)); sh.putalpha(m.point(lambda v: int(v * .55)))
-    x, y = s(cx - (w + 60) / 2), s(cy - (h + 30) / 2)
-    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(s(6))), (x + s(3), y + s(6)))
+    y0, y1 = 25, 25 + h
+    ph1, ph2 = rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)
+    yy = float(y0)
+    while yy < y1:
+        bh = rnd.uniform(2.0, 5.5)
+        t = (yy - y0) / h
+        edge = abs(t - .5) * 2                       # 0 in the middle, 1 at the edges
+        base = 6 + 26 * edge ** 2.2                  # ends pull in towards the top and bottom
+        l = pad + base + rnd.uniform(-14, 14) * (0.5 + edge)
+        r = pad + w - base - rnd.uniform(-14, 14) * (0.5 + edge)
+        if rnd.random() < .14:                       # a long bristle finger
+            if rnd.random() < .5:
+                l -= rnd.uniform(8, 24)
+            else:
+                r += rnd.uniform(8, 24)
+        md.rectangle([s(l), s(yy), s(r), s(yy + bh)], fill=255)
+        yy += bh
+    # wavy top and bottom edges
+    ex = Image.new("L", (Wb, Hb), 0); ed = ImageDraw.Draw(ex)
+    for xx in range(0, Wb, 2):
+        u = xx / Wb
+        top = s(y0 + 3 * math.sin(u * 9 + ph1) + 2 * math.sin(u * 23 + ph2))
+        bot = s(y1 - 3 * math.sin(u * 7 + ph2) - 2 * math.sin(u * 19 + ph1))
+        ed.rectangle([xx, top, xx + 2, bot], fill=255)
+    m = ImageChops.multiply(m, ex).filter(ImageFilter.GaussianBlur(s(.8)))
+    # vivid colour body with streaky paint texture
+    c = col
+    mx = max(c)
+    if 0 < mx < 235 and lum(c) > 40:                 # push colour a little brighter/more vivid
+        c = tuple(min(255, int(v * 225 / mx)) for v in c)
+    fill = Image.new("RGB", (Wb, Hb)); fd = ImageDraw.Draw(fill)
+    hi = grad(c, (255, 255, 255), .22); lo = grad(c, (0, 0, 0), .30)
+    for y in range(Hb):
+        tt = (y - s(y0)) / max(1, s(h))
+        cc = grad(hi, c, tt / .4) if tt < .4 else grad(c, lo, (tt - .4) / .6)
+        fd.line([(0, y), (Wb, y)], fill=cc)
+    streak = Image.effect_noise((6, max(1, Hb // 3)), 60).resize((Wb, Hb), Image.BICUBIC).filter(ImageFilter.GaussianBlur(s(1)))
+    streak = streak.point(lambda v: max(0, min(255, int(238 + (v - 128) * .35))))
+    fill = ImageChops.multiply(fill, Image.merge("RGB", (streak, streak, streak)))
+    fill = fill.convert("RGBA"); fill.putalpha(m)
+    fill = fill.rotate(3, resample=Image.BICUBIC, expand=False)
+    mm = fill.getchannel("A")
+    sh = Image.new("RGBA", (Wb, Hb), (0, 0, 0, 0)); sh.putalpha(mm.point(lambda v: int(v * .6)))
+    x, y = s(cx - (w + 2 * pad) / 2), s(cy - (h + 50) / 2)
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(s(7))), (x + s(3), y + s(7)))
     im.alpha_composite(fill, (x, y))
+
+
+def name_text(im, cx, cy, t, f):
+    """Big bold pure-white club name, centred, with a dark edge and shadow (drawn after the colour pass)."""
+    m = Image.new("L", im.size, 0)
+    ImageDraw.Draw(m).text((s(cx), s(cy + 3)), t, font=f, anchor="mm", fill=255, stroke_width=s(2))
+    blk = Image.new("RGBA", im.size, (0, 0, 0, 0)); blk.putalpha(m.filter(ImageFilter.GaussianBlur(s(4))).point(lambda v: int(v * .85)))
+    im.alpha_composite(blk)
+    ImageDraw.Draw(im).text((s(cx), s(cy)), t, font=f, fill=(255, 255, 255), anchor="mm",
+                            stroke_width=s(1.2), stroke_fill=(0, 0, 0, 120))
 
 
 def chrome_score(im, cx, cy, hs, as_):
@@ -287,18 +369,21 @@ def render(lg, m, rows, fetch, mw):
     fa_mark(im)
     m = dict(m); m["home"], m["away"] = RC.nice(lg, m["home"]), RC.nice(lg, m["away"])
     cy = 262
+    crests = {}
     for cx, key, nm, col in ((205, "hlogo", m["home"], m["hcol"]), (875, "alogo", m["away"], m["acol"])):
         lg_img = fetch(m.get(key), 500) if (fetch and m.get(key)) else None
+        crests[key] = lg_img
         if not paste_logo(im, lg_img, cx, cy - 10, 200, shadow=True):
             RC.initials(D(im), cx, cy - 10, nm, 170, col)
     late = [lambda o: chrome_score(o, 540, cy - 24, m["hs"], m["as_"])]
     silver_bar(im, 540, cy + 70, 270, 50, "FULL-TIME")
     ny = cy + 138
-    for cx, nm, col, sd in ((205, m["home"], m["hcol"], 5), (875, m["away"], m["acol"], 9)):
-        c = col if lum(col) > 35 else grad(col, (255, 255, 255), .25)
-        brush(im, cx, ny, 270, 60, c, seed=sd)
-        f = D(im).fit(nm, lambda z: PO(z), 38, 236)
-        text_sh(im, (cx, ny + 2), nm, f, WHITE if lum(c) < 185 else (16, 18, 28), sh=2)
+    for cx, nm, col, col2, key, sd in ((205, m["home"], m["hcol"], m.get("hcol2"), "hlogo", 5),
+                                       (875, m["away"], m["acol"], m.get("acol2"), "alogo", 9)):
+        c = banner_colour(col, col2, crests.get(key))
+        brush(im, cx, ny, 280, 64, c, seed=sd)
+        f = D(im).fit(nm, lambda z: PO(z), 42, 262)
+        late.append(lambda o, cx=cx, nm=nm, f=f: name_text(o, cx, ny + 3, nm, f))
     gy = ny + 58
     hl, al = gline(m.get("hgoals", [])), gline(m.get("agoals", []))
     n = max(len(hl[:3]), len(al[:3]), 1)

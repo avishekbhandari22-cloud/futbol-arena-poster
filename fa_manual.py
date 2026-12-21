@@ -50,6 +50,8 @@ def match_info(lg, ev_id, now):
                         hid=str(h["team"]["id"]), aid=str(a["team"]["id"]), hs=int(h["score"]), as_=int(a["score"]),
                         hlogo=logo(h), alogo=logo(a), hcol=RC.hexcol(h["team"].get("color"), (200, 30, 40)),
                         acol=RC.hexcol(a["team"].get("color"), (30, 80, 200)),
+                        hcol2=RC.hexcol(h["team"].get("alternateColor"), None),
+                        acol2=RC.hexcol(a["team"].get("alternateColor"), None),
                         hgoals=scorers(comp, str(h["team"]["id"])), agoals=scorers(comp, str(a["team"]["id"])))
     return None
 
