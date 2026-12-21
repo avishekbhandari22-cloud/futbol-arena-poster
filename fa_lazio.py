@@ -52,22 +52,33 @@ def stadium(lg, pal):
     for y in range(Hp):
         t = y / Hp
         d.line([(0, y), (Wp, y)], fill=grad(pal["sky"], pal["deep"], min(1, t * 1.25)))
-    # stands: curved tiers with a dense, softly lit crowd
-    st = Image.new("RGB", (Wp, Hp), (0, 0, 0)); sd = ImageDraw.Draw(st)
-    for tier, (y0, y1) in enumerate(((60, 330), (330, 640), (640, 1000))):
-        for _ in range(4200 if tier < 2 else 2600):
-            x = rnd.uniform(-20, W + 20); y = rnd.uniform(y0, y1)
-            y += 38 * math.sin(math.pi * x / W)  # bowl curve
-            r = rnd.uniform(1.3, 3.2) * (1.0 if tier else .8)
-            base = rnd.choice([(80, 90, 120), (120, 120, 140), (60, 70, 110), (150, 150, 170), (90, 100, 150)])
-            k = rnd.uniform(.25, .8) if rnd.random() > .08 else rnd.uniform(.9, 1.2)
-            c = tuple(int(v * k) for v in base)
-            sd.ellipse([s(x - r), s(y - r), s(x + r), s(y + r)], fill=c)
-        # tier edge: thin lit rail
-        pts = [(s(x), s(y1 - 4 + 38 * math.sin(math.pi * x / W))) for x in range(-20, W + 40, 20)]
-        sd.line(pts, fill=tuple(int(c * .55) for c in pal["glow"]), width=s(3))
-    st = ImageChops.add(st.filter(ImageFilter.GaussianBlur(s(2.2))), st.filter(ImageFilter.GaussianBlur(s(.7))).point(lambda v: v // 3))
+    # stands: smooth curved tiers, softly lit (no speckles), like a blurred stadium photo
+    st = Image.new("RGB", (Wp // 2, Hp // 2), (0, 0, 0)); sd = ImageDraw.Draw(st)
+    def arc(y, x):
+        return y + 38 * math.sin(math.pi * x / W)
+    for y0, y1, k in ((70, 330, .55), (340, 640, .42), (650, 1000, .30)):
+        for yy in range(int(y0), int(y1), 2):
+            t_ = (yy - y0) / (y1 - y0)
+            c = tuple(int(v * k * (.55 + .45 * math.sin(math.pi * t_))) for v in pal["glow"])
+            sd.line([(s(x) // 2, s(arc(yy, x)) // 2) for x in range(-20, W + 40, 20)], fill=c, width=2)
+        sd.line([(s(x) // 2, s(arc(y1, x)) // 2) for x in range(-20, W + 40, 20)], fill=tuple(int(v * .8) for v in pal["glow"]), width=3)
+    st = st.filter(ImageFilter.GaussianBlur(s(7) // 2)).resize((Wp, Hp), Image.BICUBIC)
     im = ImageChops.add(im, st)
+    # a few large, very soft bokeh lights in the stands
+    bk = Image.new("RGB", (Wp // 4, Hp // 4), (0, 0, 0)); bd = ImageDraw.Draw(bk)
+    for _ in range(14):
+        x = rnd.uniform(0, W); y = rnd.uniform(90, 560); r = rnd.uniform(8, 18)
+        c = tuple(int(v * rnd.uniform(.08, .18)) for v in (230, 236, 255))
+        bd.ellipse([s(x - r) // 4, s(y - r) // 4, s(x + r) // 4, s(y + r) // 4], fill=c)
+    im = ImageChops.add(im, bk.filter(ImageFilter.GaussianBlur(s(6) // 4)).resize((Wp, Hp), Image.BICUBIC))
+    # crowd texture in the stands: heavily blurred, low contrast (reads as a crowd, not as glitter)
+    nz = Image.effect_noise((Wp // 6, Hp // 6), 60).filter(ImageFilter.GaussianBlur(.9)).resize((Wp, Hp), Image.BICUBIC)
+    nz = nz.point(lambda v: max(0, v - 120) // 5)
+    sm = Image.new("L", (Wp, Hp), 0); smd = ImageDraw.Draw(sm)
+    for y in range(80, 1000, 2):
+        smd.line([(0, s(y)), (Wp, s(y))], fill=int(255 * min(1, (y - 80) / 120) * max(0, min(1, (1000 - y) / 300))), width=s(2))
+    nz = ImageChops.multiply(nz, sm)
+    im = ImageChops.add(im, Image.merge("RGB", (nz, nz, nz)))
     # floodlight banks + glow + rays
     fl = Image.new("RGB", (Wp, Hp), (0, 0, 0)); fd = ImageDraw.Draw(fl)
     banks = ((70, 70), (210, 34), (870, 34), (1010, 70), (540, 10))
@@ -175,6 +186,37 @@ def brush(im, cx, cy, w, h, col, seed=3):
     im.alpha_composite(fill, (x, y))
 
 
+def chrome_score(im, cx, cy, hs, as_):
+    """Bold chrome numerals like the Lazio example: heavy geometric figures, bright silver with a sharp dark
+    horizon line across the middle, a thin dark-navy outline and a soft drop shadow; a short chrome dash between."""
+    f = PO(150)
+    W2, H2 = im.size
+    parts = [(cx - 112, str(hs)), (cx + 112, str(as_))]
+    mask = Image.new("L", (W2, H2), 0); md = ImageDraw.Draw(mask)
+    for x, t in parts:
+        md.text((s(x), s(cy)), t, font=f, fill=255, anchor="mm")
+    md.rounded_rectangle([s(cx - 28), s(cy - 6), s(cx + 28), s(cy + 12)], s(4), fill=255)
+    edge = mask.filter(ImageFilter.MaxFilter(9))
+    bb = edge.getbbox() or (0, 0, W2, H2)
+    sh = Image.new("RGBA", (W2, H2), (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(edge, s(4), s(9)).filter(ImageFilter.GaussianBlur(s(9))).point(lambda v: int(v * .8)))
+    im.alpha_composite(sh)
+    out = Image.new("RGBA", (W2, H2), (8, 14, 40, 255)); out.putalpha(edge); im.alpha_composite(out)
+    top, bot = bb[1], bb[3]; hgt = max(1, bot - top)
+    g = Image.new("RGB", (1, 512))
+    stops = [(0, (255, 255, 255)), (.40, (236, 239, 245)), (.49, (190, 196, 208)), (.50, (96, 104, 122)),
+             (.56, (150, 158, 174)), (.80, (226, 230, 238)), (1, (255, 255, 255))]
+    for y in range(512):
+        u = y / 511
+        for (a, ca), (b, cb) in zip(stops, stops[1:]):
+            if a <= u <= b:
+                g.putpixel((0, y), grad(ca, cb, (u - a) / max(1e-6, b - a))); break
+    full = Image.new("RGB", (W2, H2), (255, 255, 255)); full.paste(g.resize((W2, hgt)), (0, top))
+    full = full.convert("RGBA"); full.putalpha(mask); im.alpha_composite(full)
+    # thin inner highlight along the top edges
+    hi = ImageChops.subtract(mask, ImageChops.offset(mask, 0, s(3)))
+    hl = Image.new("RGBA", (W2, H2), (255, 255, 255, 0)); hl.putalpha(hi.point(lambda v: int(v * .7))); im.alpha_composite(hl)
+
+
 def silver_bar(im, cx, cy, w, h, label):
     bar = Image.new("RGB", (1, 64))
     for y in range(64):
@@ -237,17 +279,17 @@ def render(lg, m, rows, fetch, mw):
     fa_mark(im)
     m = dict(m); m["home"], m["away"] = RC.nice(lg, m["home"]), RC.nice(lg, m["away"])
     cy = 262
-    for cx, key, nm, col in ((175, "hlogo", m["home"], m["hcol"]), (905, "alogo", m["away"], m["acol"])):
+    for cx, key, nm, col in ((205, "hlogo", m["home"], m["hcol"]), (875, "alogo", m["away"], m["acol"])):
         lg_img = fetch(m.get(key), 500) if (fetch and m.get(key)) else None
-        if not paste_logo(im, lg_img, cx, cy - 10, 220, shadow=True):
+        if not paste_logo(im, lg_img, cx, cy - 10, 200, shadow=True):
             RC.initials(D(im), cx, cy - 10, nm, 170, col)
-    chrome_text(im, 540, cy - 30, f"{m['hs']} - {m['as_']}", IN(150))
+    chrome_score(im, 540, cy - 24, m["hs"], m["as_"])
     silver_bar(im, 540, cy + 70, 270, 50, "FULL-TIME")
     ny = cy + 138
-    for cx, nm, col, sd in ((175, m["home"], m["hcol"], 5), (905, m["away"], m["acol"], 9)):
+    for cx, nm, col, sd in ((205, m["home"], m["hcol"], 5), (875, m["away"], m["acol"], 9)):
         c = col if lum(col) > 35 else grad(col, (255, 255, 255), .25)
-        brush(im, cx, ny, 300, 62, c, seed=sd)
-        f = D(im).fit(nm, lambda z: PO(z), 40, 270)
+        brush(im, cx, ny, 270, 60, c, seed=sd)
+        f = D(im).fit(nm, lambda z: PO(z), 38, 236)
         text_sh(im, (cx, ny + 2), nm, f, WHITE if lum(c) < 185 else (16, 18, 28), sh=2)
     gy = ny + 58
     hl, al = gline(m.get("hgoals", [])), gline(m.get("agoals", []))
