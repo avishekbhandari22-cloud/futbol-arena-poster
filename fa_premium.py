@@ -155,7 +155,8 @@ def render(lg, m, rows, fetch, mw):
         a = trim(em.convert("RGBA")); k = s(70) / max(a.width, a.height)
         from PIL import ImageStat
         al = a.split()[3].point(lambda v: 255 if v > 128 else 0)
-        if al.getbbox() and ImageStat.Stat(a.convert("L"), al).mean[0] < 110:  # dark emblem (e.g. Premier League): draw it white
+        fill = (sum(al.point(lambda v: 1 if v else 0).getdata()) / max(1, al.width * al.height)) if al.getbbox() else 1
+        if al.getbbox() and fill < .62 and ImageStat.Stat(a.convert("L"), al).mean[0] < 110:  # dark see-through emblem (e.g. Premier League): draw it white; plates (Bundesliga) stay as they are
             wt = Image.new("RGBA", a.size, (255, 255, 255, 0)); wt.putalpha(a.split()[3]); a = wt
         a = a.resize((max(1, int(a.width * k)), max(1, int(a.height * k))), Image.LANCZOS)
         im.alpha_composite(a, (s(52 + 31) - a.width // 2, s(72) - a.height // 2)); tx0 = 128
