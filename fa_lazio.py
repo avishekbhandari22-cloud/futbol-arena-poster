@@ -1,0 +1,329 @@
+"""Futbol Arena match result + top-10 table, built to match Amisha's "Lazio 2-1 Roma" standard (Dec 21 2026).
+
+Her example: a bright stadium at night (crowd, floodlights, pitch), the league logo top centre on a glowing white
+badge with flag ribbons, big club crests either side of a chrome score, a silver FULL-TIME bar, club names on
+brush-stroke banners in the club's colour, scorers with minutes, a bold "LEAGUE — LEAGUE TABLE" bar and a glossy
+top-10 table (# / TEAM / P / GD / PTS) with crests, yellow points and the leader's row lit up. Vivid colours.
+
+render(lg, m, rows, fetch, mw) -> RGB 2160x2700 (layout 1080x1350, drawn at 2x)
+  m: home, away, hs, as_, hid, aid, hlogo, alogo, hcol, acol, hgoals, agoals
+  rows: pos, team, tid, logo, mp, gd, pts
+"""
+import math, random
+from PIL import Image, ImageDraw, ImageFilter, ImageChops, ImageEnhance
+import fa_result_card as RC
+from fa_result_card import s, BC, IN, PO, grad, lum, chrome_text, paste_logo, D, W, H, WHITE
+
+LEAGUE = dict(RC.LEAGUE)
+# league colours: sky (top), deep (bottom of the bowl), glow, lead row, table rows, accent and flag
+PAL = {
+    "ita.1": dict(sky=(4, 22, 92), deep=(2, 10, 48), glow=(70, 150, 255), lead=((40, 110, 245), (20, 70, 200)),
+                  row=(10, 28, 84), row2=(7, 20, 66), panel=(6, 18, 60), edge=(110, 170, 255), head=(14, 40, 110),
+                  flag=[(0, 146, 70), (255, 255, 255), (206, 43, 55)]),
+    "eng.1": dict(sky=(46, 6, 92), deep=(18, 2, 44), glow=(190, 90, 255), lead=((150, 50, 240), (100, 20, 190)),
+                  row=(40, 10, 80), row2=(30, 7, 64), panel=(24, 6, 52), edge=(200, 130, 255), head=(66, 16, 120),
+                  flag=[(255, 255, 255), (206, 17, 36), (255, 255, 255)]),
+    "esp.1": dict(sky=(92, 8, 26), deep=(40, 2, 12), glow=(255, 110, 70), lead=((235, 50, 60), (180, 20, 40)),
+                  row=(74, 10, 22), row2=(58, 7, 17), panel=(46, 6, 14), edge=(255, 140, 120), head=(120, 14, 30),
+                  flag=[(198, 11, 30), (255, 196, 0), (198, 11, 30)]),
+    "ger.1": dict(sky=(88, 6, 14), deep=(30, 2, 6), glow=(255, 70, 70), lead=((230, 30, 45), (170, 10, 25)),
+                  row=(66, 10, 16), row2=(52, 7, 12), panel=(40, 5, 10), edge=(255, 120, 120), head=(110, 12, 22),
+                  flag=[(30, 30, 30), (221, 0, 0), (255, 206, 0)]),
+    "tur.1": dict(sky=(110, 30, 0), deep=(40, 10, 0), glow=(255, 140, 30), lead=((245, 120, 20), (200, 80, 10)),
+                  row=(60, 24, 8), row2=(48, 18, 6), panel=(36, 14, 6), edge=(255, 170, 90), head=(100, 40, 10),
+                  flag=[(227, 10, 23), (255, 255, 255), (227, 10, 23)]),
+    "fra.1": dict(sky=(8, 26, 96), deep=(2, 10, 44), glow=(80, 140, 255), lead=((50, 110, 245), (25, 70, 200)),
+                  row=(12, 28, 84), row2=(8, 20, 66), panel=(6, 18, 58), edge=(120, 170, 255), head=(16, 40, 110),
+                  flag=[(0, 35, 149), (255, 255, 255), (237, 41, 57)]),
+    "ksa.1": dict(sky=(4, 70, 40), deep=(0, 26, 14), glow=(60, 220, 140), lead=((20, 170, 90), (10, 120, 60)),
+                  row=(8, 52, 30), row2=(6, 40, 23), panel=(4, 32, 18), edge=(120, 240, 170), head=(10, 80, 44),
+                  flag=[(0, 108, 53), (255, 255, 255), (0, 108, 53)]),
+}
+LEAGUE.setdefault("fra.1", dict(name="LIGUE 1", full="LIGUE 1", emblem=9))
+LEAGUE.setdefault("ksa.1", dict(name="SAUDI PRO LEAGUE", full="ROSHN SAUDI LEAGUE", emblem=2488))
+PTS = (255, 226, 0)
+
+
+# ------------------------------------------------------------------ stadium background
+def stadium(lg, pal):
+    Wp, Hp = s(W), s(H)
+    rnd = random.Random(11)
+    im = Image.new("RGB", (Wp, Hp)); d = ImageDraw.Draw(im)
+    for y in range(Hp):
+        t = y / Hp
+        d.line([(0, y), (Wp, y)], fill=grad(pal["sky"], pal["deep"], min(1, t * 1.25)))
+    # stands: curved tiers with a dense, softly lit crowd
+    st = Image.new("RGB", (Wp, Hp), (0, 0, 0)); sd = ImageDraw.Draw(st)
+    for tier, (y0, y1) in enumerate(((60, 330), (330, 640), (640, 1000))):
+        for _ in range(4200 if tier < 2 else 2600):
+            x = rnd.uniform(-20, W + 20); y = rnd.uniform(y0, y1)
+            y += 38 * math.sin(math.pi * x / W)  # bowl curve
+            r = rnd.uniform(1.3, 3.2) * (1.0 if tier else .8)
+            base = rnd.choice([(80, 90, 120), (120, 120, 140), (60, 70, 110), (150, 150, 170), (90, 100, 150)])
+            k = rnd.uniform(.25, .8) if rnd.random() > .08 else rnd.uniform(.9, 1.2)
+            c = tuple(int(v * k) for v in base)
+            sd.ellipse([s(x - r), s(y - r), s(x + r), s(y + r)], fill=c)
+        # tier edge: thin lit rail
+        pts = [(s(x), s(y1 - 4 + 38 * math.sin(math.pi * x / W))) for x in range(-20, W + 40, 20)]
+        sd.line(pts, fill=tuple(int(c * .55) for c in pal["glow"]), width=s(3))
+    st = ImageChops.add(st.filter(ImageFilter.GaussianBlur(s(2.2))), st.filter(ImageFilter.GaussianBlur(s(.7))).point(lambda v: v // 3))
+    im = ImageChops.add(im, st)
+    # floodlight banks + glow + rays
+    fl = Image.new("RGB", (Wp, Hp), (0, 0, 0)); fd = ImageDraw.Draw(fl)
+    banks = ((70, 70), (210, 34), (870, 34), (1010, 70), (540, 10))
+    for bx, by in banks:
+        for i in range(5):
+            for j in range(3):
+                x, y = bx + (i - 2) * 15, by + j * 13
+                fd.ellipse([s(x - 5.5), s(y - 5.5), s(x + 5.5), s(y + 5.5)], fill=(255, 255, 255))
+    glow = fl.filter(ImageFilter.GaussianBlur(s(30)))
+    im = ImageChops.add(im, ImageChops.add(glow, ImageChops.add(glow, glow)))
+    im = ImageChops.add(im, fl.filter(ImageFilter.GaussianBlur(s(1.4))))
+    ry = Image.new("RGB", (Wp, Hp), (0, 0, 0)); rd = ImageDraw.Draw(ry)
+    for bx, by in banks[:4]:
+        for k in range(5):
+            a = math.radians(rnd.uniform(-70, 70) + (180 if by > 2000 else 0))
+            L = 1300
+            a2 = a + math.radians(2.2)
+            rd.polygon([(s(bx), s(by)), (s(bx + L * math.sin(a)), s(by + L * math.cos(a))), (s(bx + L * math.sin(a2)), s(by + L * math.cos(a2)))],
+                       fill=tuple(int(c * .10) for c in (220, 230, 255)))
+    im = ImageChops.add(im, ry.filter(ImageFilter.GaussianBlur(s(10))))
+    # big soft league-colour glow behind the score
+    gl = Image.new("RGB", (Wp // 4, Hp // 4), (0, 0, 0)); gd = ImageDraw.Draw(gl)
+    gd.ellipse([s(140) // 4, s(40) // 4, s(940) // 4, s(520) // 4], fill=tuple(int(c * .45) for c in pal["glow"]))
+    im = ImageChops.add(im, gl.filter(ImageFilter.GaussianBlur(s(60) // 4)).resize((Wp, Hp), Image.BICUBIC))
+    # pitch with mowing stripes in perspective, lit from the top
+    pt = Image.new("RGB", (Wp, Hp), (0, 0, 0)); pd = ImageDraw.Draw(pt)
+    top = 1215
+    for y in range(top, H):
+        k = (y - top) / (H - top)
+        n = 12
+        for i in range(n):
+            xa = 540 + (i - n / 2) * (90 + 120 * k)
+            xb = xa + (90 + 120 * k)
+            g = (24, int(120 + 70 * k), 40) if i % 2 == 0 else (18, int(98 + 60 * k), 32)
+            pd.line([(s(xa), s(y)), (s(xb), s(y))], fill=g)
+    mk = Image.new("L", (Wp, Hp), 0); md = ImageDraw.Draw(mk)
+    for y in range(top, H):
+        md.line([(0, s(y)), (Wp, s(y))], fill=int(255 * min(1, (y - top) / 50)))
+    im = Image.composite(pt, im, mk)
+    return im.convert("RGBA")
+
+
+def ribbons(im, pal, y, side_w=330, up=True):
+    """Flag ribbons sweeping out from the centre (top) or along the bottom."""
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); ld = ImageDraw.Draw(lay)
+    cols = pal["flag"]
+    for sgn in (-1, 1):
+        for i, c in enumerate(cols):
+            pts = []
+            for k in range(0, 41):
+                t = k / 40
+                x = 540 + sgn * (70 + t * side_w)
+                yy = y + i * 9 + (-1 if up else 1) * 46 * t * t - 6 * math.sin(t * math.pi)
+                pts.append((s(x), s(yy)))
+            for k in range(40, -1, -1):
+                t = k / 40
+                x = 540 + sgn * (70 + t * side_w)
+                yy = y + (i + 1) * 9 + (-1 if up else 1) * 46 * t * t - 6 * math.sin(t * math.pi) - 2 * t
+                pts.append((s(x), s(yy)))
+            ld.polygon(pts, fill=c + (int(235 - 120 * 0),))
+    # fade the tips
+    m = Image.new("L", im.size, 0); md = ImageDraw.Draw(m)
+    for x in range(0, s(W), 4):
+        dist = abs(x / 2 - 540)
+        md.line([(x, 0), (x, im.size[1])], fill=int(255 * max(0, min(1, (420 - dist) / 160))), width=4)
+    lay.putalpha(ImageChops.multiply(lay.split()[3], m))
+    im.alpha_composite(lay.filter(ImageFilter.GaussianBlur(s(.8))))
+
+
+def bottom_flag(im, pal):
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); ld = ImageDraw.Draw(lay)
+    for i, c in enumerate(pal["flag"]):
+        pts = [(s(x), s(1306 + 13 * i - 40 * math.sin(math.pi * x / W) + .03 * x)) for x in range(0, W + 21, 20)]
+        pts += [(s(x), s(1306 + 13 * (i + 1) - 40 * math.sin(math.pi * x / W) + .03 * x)) for x in range(W + 20, -1, -20)]
+        ld.polygon(pts, fill=c + (240,))
+    im.alpha_composite(lay)
+
+
+def brush(im, cx, cy, w, h, col, seed=3):
+    """A brush-stroke banner in the club's colour (rough ends, a few loose streaks)."""
+    rnd = random.Random(seed)
+    Wb, Hb = s(w + 60), s(h + 30)
+    m = Image.new("L", (Wb, Hb), 0); md = ImageDraw.Draw(m)
+    for yy in range(s(15), s(15 + h)):
+        t = (yy - s(15)) / s(h)
+        jl = rnd.uniform(0, 26) + 14 * abs(t - .5)
+        jr = rnd.uniform(0, 26) + 14 * abs(t - .5)
+        md.line([(s(30) + s(jl), yy), (Wb - s(30) - s(jr), yy)], fill=255)
+    for _ in range(9):  # loose bristle streaks past the ends
+        yy = rnd.uniform(15, 15 + h); L = rnd.uniform(14, 36)
+        x0 = rnd.choice([rnd.uniform(4, 30), rnd.uniform(w + 30 - L, w + 56 - L)])
+        md.line([(s(x0), s(yy)), (s(x0 + L), s(yy))], fill=200, width=s(rnd.uniform(1.5, 3.5)))
+    m = m.filter(ImageFilter.GaussianBlur(s(.6)))
+    fill = Image.new("RGBA", (Wb, Hb)); fd = ImageDraw.Draw(fill)
+    hi = grad(col, (255, 255, 255), .28); lo = grad(col, (0, 0, 0), .25)
+    for yy in range(Hb):
+        t = yy / Hb
+        fd.line([(0, yy), (Wb, yy)], fill=grad(hi, lo, t) + (255,))
+    # dry-brush texture
+    tx = Image.effect_noise((Wb, Hb), 40).point(lambda v: 255 if v > 150 else 235)
+    fill.putalpha(ImageChops.multiply(m, tx))
+    sh = Image.new("RGBA", (Wb, Hb), (0, 0, 0, 0)); sh.putalpha(m.point(lambda v: int(v * .55)))
+    x, y = s(cx - (w + 60) / 2), s(cy - (h + 30) / 2)
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(s(6))), (x + s(3), y + s(6)))
+    im.alpha_composite(fill, (x, y))
+
+
+def silver_bar(im, cx, cy, w, h, label):
+    bar = Image.new("RGB", (1, 64))
+    for y in range(64):
+        t = y / 63
+        bar.putpixel((0, y), grad((255, 255, 255), (168, 174, 188), t / .55) if t < .55 else grad((150, 156, 170), (232, 236, 242), (t - .55) / .45))
+    bar = bar.resize((s(w), s(h))).convert("RGBA")
+    mk = Image.new("L", bar.size, 0); md = ImageDraw.Draw(mk)
+    sl = s(h * .45)
+    md.polygon([(sl, 0), (bar.width - sl, 0), (bar.width, bar.height), (0, bar.height)], fill=255)
+    bar.putalpha(mk)
+    sh = Image.new("RGBA", bar.size, (0, 0, 0, 0)); sh.putalpha(mk.point(lambda v: int(v * .6)))
+    x, y = s(cx - w / 2), s(cy - h / 2)
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(s(5))), (x + s(2), y + s(5)))
+    im.alpha_composite(bar, (x, y))
+    d = ImageDraw.Draw(im)
+    d.text((s(cx), s(cy + 1)), label, font=BC("ExtraBold", h * .74), fill=(22, 26, 40), anchor="mm")
+
+
+def badge(im, lg, fetch, pal, cx=540, cy=78):
+    g = Image.new("RGBA", im.size, (0, 0, 0, 0)); gd = ImageDraw.Draw(g)
+    gd.rounded_rectangle([s(cx - 74), s(cy - 74), s(cx + 74), s(cy + 74)], s(30), fill=pal["glow"] + (210,))
+    im.alpha_composite(g.filter(ImageFilter.GaussianBlur(s(18))))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([s(cx - 60), s(cy - 62), s(cx + 60), s(cy + 62)], s(24), fill=WHITE, outline=pal["edge"], width=s(3))
+    logo = fetch(RC.LEAGUE_LOGO.format(id=LEAGUE[lg]["emblem"]), 400) if fetch else None
+    if not paste_logo(im, logo, cx, cy - 6, 84, shadow=False):
+        d.text((s(cx), s(cy)), LEAGUE[lg]["name"][:2], font=BC("ExtraBold", 50), fill=(20, 20, 30), anchor="mm")
+    d = ImageDraw.Draw(im)
+    nm = LEAGUE[lg]["name"]
+    d.text((s(cx), s(cy + 44)), nm, font=BC("ExtraBold", 17 if len(nm) < 12 else 13), fill=(20, 24, 40), anchor="mm")
+
+
+def fa_mark(im, x=948, y=46):
+    d = ImageDraw.Draw(im); r = 17
+    d.ellipse([s(x - r), s(y - r), s(x + r), s(y + r)], fill=WHITE, outline=(10, 14, 30), width=s(1.5))
+    d.polygon([(s(x + r * .46 * math.cos(-math.pi / 2 + k * 2 * math.pi / 5)), s(y + r * .46 * math.sin(-math.pi / 2 + k * 2 * math.pi / 5))) for k in range(5)], fill=(10, 14, 30))
+    for t, yy, c in (("FUTBOL", y - 9, WHITE), ("ARENA", y + 11, (255, 204, 51))):
+        d.text((s(x + 24), s(yy)), t, font=BC("ExtraBold", 21), fill=(0, 0, 0), anchor="lm", stroke_width=s(2), stroke_fill=(0, 0, 0))
+        d.text((s(x + 24), s(yy)), t, font=BC("ExtraBold", 21), fill=c, anchor="lm")
+
+
+def text_sh(im, xy, t, f, fill, anchor="mm", sh=3):
+    m = Image.new("L", im.size, 0); ImageDraw.Draw(m).text((s(xy[0]), s(xy[1] + sh)), t, font=f, anchor=anchor, fill=210)
+    blk = Image.new("RGBA", im.size, (0, 0, 0, 0)); blk.putalpha(m.filter(ImageFilter.GaussianBlur(s(3))))
+    im.alpha_composite(blk)
+    ImageDraw.Draw(im).text((s(xy[0]), s(xy[1])), t, font=f, fill=fill, anchor=anchor)
+
+
+def gline(m):
+    """'Tijjani Noslin 4\u2019' style lines; more than 3 scorers share lines so every goal shows."""
+    return RC.pack_goals(m)
+
+
+# ------------------------------------------------------------------ picture
+def render(lg, m, rows, fetch, mw):
+    pal = PAL.get(lg, PAL["ita.1"])
+    im = stadium(lg, pal)
+    ribbons(im, pal, 70)
+    badge(im, lg, fetch, pal)
+    fa_mark(im)
+    m = dict(m); m["home"], m["away"] = RC.nice(lg, m["home"]), RC.nice(lg, m["away"])
+    cy = 262
+    for cx, key, nm, col in ((175, "hlogo", m["home"], m["hcol"]), (905, "alogo", m["away"], m["acol"])):
+        lg_img = fetch(m.get(key), 500) if (fetch and m.get(key)) else None
+        if not paste_logo(im, lg_img, cx, cy - 10, 220, shadow=True):
+            RC.initials(D(im), cx, cy - 10, nm, 170, col)
+    chrome_text(im, 540, cy - 30, f"{m['hs']} - {m['as_']}", IN(150))
+    silver_bar(im, 540, cy + 70, 270, 50, "FULL-TIME")
+    ny = cy + 138
+    for cx, nm, col, sd in ((175, m["home"], m["hcol"], 5), (905, m["away"], m["acol"], 9)):
+        c = col if lum(col) > 35 else grad(col, (255, 255, 255), .25)
+        brush(im, cx, ny, 300, 62, c, seed=sd)
+        f = D(im).fit(nm, lambda z: PO(z), 40, 270)
+        text_sh(im, (cx, ny + 2), nm, f, WHITE if lum(c) < 185 else (16, 18, 28), sh=2)
+    gy = ny + 58
+    hl, al = gline(m.get("hgoals", [])), gline(m.get("agoals", []))
+    fg = BC("Bold", 29)
+    for i, t in enumerate(hl[:3]):
+        text_sh(im, (505, gy + i * 34), t, D(im).fit(t, lambda z: BC("Bold", z), 29, 400), WHITE, anchor="rm", sh=2)
+    for i, t in enumerate(al[:3]):
+        text_sh(im, (575, gy + i * 34), t, D(im).fit(t, lambda z: BC("Bold", z), 29, 400), WHITE, anchor="lm", sh=2)
+    n = max(len(hl[:3]), len(al[:3]), 1)
+    ImageDraw.Draw(im).line([(s(540), s(gy - 14)), (s(540), s(gy + (n - 1) * 34 + 14))], fill=(230, 236, 250), width=s(2))
+    # ---- league table
+    hy = max(gy + (n - 1) * 34 + 50, 590)
+    px0, px1 = 42, 1038
+    # glossy panel
+    ty0 = hy - 30
+    rh, hh = 58, 48
+    ty1 = hy + 34 + hh + rh * 10 + 12
+    pan = Image.new("RGBA", im.size, (0, 0, 0, 0)); pd = ImageDraw.Draw(pan)
+    pd.rounded_rectangle([s(px0), s(ty0), s(px1), s(ty1)], s(22), fill=pal["panel"] + (238,))
+    im.alpha_composite(pan)
+    gl = Image.new("RGBA", im.size, (0, 0, 0, 0)); gld = ImageDraw.Draw(gl)
+    gld.rounded_rectangle([s(px0 - 3), s(ty0 - 3), s(px1 + 3), s(ty1 + 3)], s(24), outline=pal["edge"] + (255,), width=s(3))
+    im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(s(5))))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([s(px0), s(ty0), s(px1), s(ty1)], s(22), outline=pal["edge"], width=s(2))
+    # header bar: "SERIE A — LEAGUE TABLE" with flag stripes either side
+    d.rounded_rectangle([s(px0 + 2), s(ty0 + 2), s(px1 - 2), s(hy + 30)], s(20), fill=pal["head"])
+    a, b = f"{LEAGUE[lg]['name']} — ", "LEAGUE TABLE"
+    z = 44
+    while z > 26 and (d.textlength(a + b, font=PO(z)) / 2) > 640: z -= 2
+    f = PO(z); wa, wb = d.textlength(a, font=f) / 2, d.textlength(b, font=f) / 2; x = 540 - (wa + wb) / 2
+    text_sh(im, (x, hy), a, f, WHITE, anchor="lm", sh=2); text_sh(im, (x + wa, hy), b, f, PTS, anchor="lm", sh=2)
+    d = ImageDraw.Draw(im)
+    for sgn in (-1, 1):
+        x0 = 540 + sgn * ((wa + wb) / 2 + 26)
+        for i, c in enumerate(pal["flag"]):
+            xa = x0 + sgn * i * 34
+            d.rectangle([s(min(xa, xa + sgn * 32)), s(hy - 4), s(max(xa, xa + sgn * 32)), s(hy + 4)], fill=c)
+    # column header
+    cols = dict(pos=96, logo=196, team=246, p=700, gd=828, pts=962)
+    yh = hy + 34
+    for k, t in (("pos", "#"), ("p", "P"), ("gd", "GD"), ("pts", "PTS")):
+        text_sh(im, (cols[k], yh + hh / 2), t, PO(30), WHITE, sh=2)
+    text_sh(im, (cols["team"] - 26, yh + hh / 2), "TEAM", PO(30), WHITE, anchor="lm", sh=2)
+    d = ImageDraw.Draw(im)
+    d.line([(s(px0 + 14), s(yh + hh)), (s(px1 - 14), s(yh + hh))], fill=pal["edge"], width=s(1.5))
+    y = yh + hh + 4
+    for i, r in enumerate(rows[:10]):
+        if i == 0:  # leader's row lit up
+            lr = Image.new("RGBA", (s(px1 - px0 - 16), s(rh - 4)))
+            ld = ImageDraw.Draw(lr)
+            for yy in range(lr.height):
+                ld.line([(0, yy), (lr.width, yy)], fill=grad(pal["lead"][0], pal["lead"][1], yy / lr.height) + (255,))
+            mk = Image.new("L", lr.size, 0); ImageDraw.Draw(mk).rounded_rectangle([0, 0, lr.width - 1, lr.height - 1], s(10), fill=255)
+            lr.putalpha(mk)
+            glw = Image.new("RGBA", im.size, (0, 0, 0, 0)); ImageDraw.Draw(glw).rounded_rectangle([s(px0 + 8), s(y + 2), s(px1 - 8), s(y + rh - 2)], s(12), fill=pal["glow"] + (200,))
+            im.alpha_composite(glw.filter(ImageFilter.GaussianBlur(s(8))))
+            im.alpha_composite(lr, (s(px0 + 8), s(y + 2)))
+            d = ImageDraw.Draw(im)
+            d.rounded_rectangle([s(px0 + 8), s(y + 2), s(px1 - 8), s(y + rh - 2)], s(10), outline=(255, 255, 255), width=s(1.5))
+        else:
+            d.rounded_rectangle([s(px0 + 8), s(y + 3), s(px1 - 8), s(y + rh - 3)], s(8), fill=pal["row"] if i % 2 else pal["row2"])
+        cyr = y + rh / 2
+        text_sh(im, (cols["pos"], cyr), str(r["pos"]), PO(32), WHITE, sh=2)
+        logo = fetch(r.get("logo"), 160) if (fetch and r.get("logo")) else None
+        if not paste_logo(im, logo, cols["logo"], cyr, 44, shadow=True):
+            RC.initials(D(im), cols["logo"], cyr, r["team"], 36, (90, 90, 100))
+        nm = RC.nice(lg, r["team"])
+        text_sh(im, (cols["team"], cyr), nm, D(im).fit(nm, lambda z: PO(z), 33, 400), WHITE, anchor="lm", sh=2)
+        text_sh(im, (cols["p"], cyr), str(r["mp"]), PO(33), WHITE, sh=2)
+        gd = r.get("gd", 0)
+        text_sh(im, (cols["gd"], cyr), f"+{gd}" if gd > 0 else str(gd), PO(33), WHITE, sh=2)
+        text_sh(im, (cols["pts"], cyr), str(r["pts"]), IN(40), PTS, sh=2)
+        d = ImageDraw.Draw(im)
+        y += rh
+    bottom_flag(im, pal)
+    out = ImageEnhance.Color(im.convert("RGB")).enhance(1.32)
+    out = ImageEnhance.Contrast(out).enhance(1.08)
+    return ImageEnhance.Sharpness(out).enhance(1.15)

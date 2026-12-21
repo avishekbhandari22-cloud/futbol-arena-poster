@@ -3,7 +3,7 @@
 python fa_manual.py --only eng.1,esp.1 [--hours 30]
 
 For each league with games finished in the last `--hours` hours: the day's top match (same pick as fa_post.py)
-drawn in the premium look Amisha chose on Dec 21 (fa_premium.py), the usual caption
+drawn to match Amisha's Lazio 2-1 Roma standard (fa_lazio.py, Dec 21), the usual caption
 (fa_post.caption) and places 11-end (fa_poster2.render_fa_rest) for the comment.
 Writes out/<lg>_fam_main.png, out/<lg>_fam_rest.png, out/<lg>_fam_caption.txt. Never posts anything."""
 import argparse, datetime as dt, os, sys
@@ -12,6 +12,7 @@ import fa_post as FP
 import fa_poster2 as FA2
 import fa_result_card as RC
 import fa_premium as PR
+import fa_lazio as LZ
 
 
 def scorers(comp, tid):
@@ -71,7 +72,7 @@ def main():
             m = match_info(lg, top["ev"], now)
             if not m:
                 print(f"[{lg}] match {top['ev']} not found on the scoreboard - skipped"); continue
-            PR.render(lg, m, [dict(r) for r in rows], sp.fetch_logo, mw).save(f"out/{lg}_fam_main.png")
+            LZ.render(lg, m, [dict(r) for r in rows], sp.fetch_logo, mw).save(f"out/{lg}_fam_main.png")
             if len(rows) > 10:
                 FA2.render_fa_rest(lg, rows, sp.fetch_logo, 11, mw).save(f"out/{lg}_fam_rest.png")
             cap = FP.caption(lg, rows, mw, False, ms)
