@@ -188,6 +188,27 @@ def _crest_colour(img):
     return tuple(int(v / e[3]) for v in e[:3])
 
 
+CLUB_BANNER = {  # clubs whose own colours are white/grey or misleading in the data: the colour fans know them by
+    "Real Madrid": (28, 44, 120), "Beşiktaş": (24, 26, 32), "Besiktas": (24, 26, 32), "Juventus": (24, 26, 32),
+    "Newcastle": (24, 26, 32), "Tottenham": (20, 30, 80), "Fulham": (24, 26, 32), "Valencia": (24, 26, 32),
+    "Udinese": (24, 26, 32), "Eintracht Frankfurt": (24, 26, 32), "Frankfurt": (24, 26, 32),
+}
+
+
+def _hue(c):
+    import colorsys
+    return colorsys.rgb_to_hsv(*(v / 255 for v in c))[0] * 360
+
+
+def separate_from_background(c, pal):
+    """If the banner is the same hue as the background, deepen it so it still stands apart."""
+    bg = pal["lead"][0]
+    if _sat(c) < .35 or _sat(bg) < .35:
+        return c
+    d = abs(_hue(c) - _hue(bg)); d = min(d, 360 - d)
+    return grad(c, (0, 0, 0), .5) if d < 28 else c
+
+
 def banner_colour(col, col2, crest):
     """A strong, mid-dark colour for the name banner so pure white text always reads: the club colour if it is
     strong; near-black clubs keep a glossy black; otherwise the alternate colour or the crest's main colour."""
@@ -237,9 +258,6 @@ def brush(im, cx, cy, w, h, col, seed=3):
     m = ImageChops.multiply(m, ex).filter(ImageFilter.GaussianBlur(s(.8)))
     # vivid colour body with streaky paint texture
     c = col
-    mx = max(c)
-    if 0 < mx < 235 and lum(c) > 40:                 # push colour a little brighter/more vivid
-        c = tuple(min(255, int(v * 225 / mx)) for v in c)
     fill = Image.new("RGB", (Wb, Hb)); fd = ImageDraw.Draw(fill)
     hi = grad(c, (255, 255, 255), .22); lo = grad(c, (0, 0, 0), .30)
     for y in range(Hb):
@@ -279,11 +297,13 @@ def chrome_score(im, cx, cy, hs, as_):
     for x, t in parts:
         md.text((s(x), s(cy)), t, font=f, fill=255, anchor="mm")
     md.rounded_rectangle([s(cx - 28), s(cy - 6), s(cx + 28), s(cy + 12)], s(4), fill=255)
-    edge = mask.filter(ImageFilter.MaxFilter(13))
+    edge = mask.filter(ImageFilter.MaxFilter(5))
     bb = mask.getbbox() or (0, 0, W2, H2)
-    sh = Image.new("RGBA", (W2, H2), (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(edge, s(5), s(11)).filter(ImageFilter.GaussianBlur(s(8))).point(lambda v: int(v * .92)))
+    glow = Image.new("RGBA", (W2, H2), (255, 255, 255, 0)); glow.putalpha(mask.filter(ImageFilter.GaussianBlur(s(14))).point(lambda v: int(v * .35)))
+    im.alpha_composite(glow)
+    sh = Image.new("RGBA", (W2, H2), (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(mask, s(2), s(4)).filter(ImageFilter.GaussianBlur(s(4))).point(lambda v: int(v * .35)))
     im.alpha_composite(sh)
-    out = Image.new("RGBA", (W2, H2), (6, 10, 30, 255)); out.putalpha(edge); im.alpha_composite(out)
+    out = Image.new("RGBA", (W2, H2), (20, 30, 70, 255)); out.putalpha(edge.point(lambda v: int(v * .85))); im.alpha_composite(out)
     top, bot = bb[1], bb[3]; hgt = max(1, bot - top)
     g = Image.new("RGB", (1, 512))
     stops = [(0, (255, 255, 255)), (.46, (255, 255, 255)), (.495, (226, 230, 238)), (.50, (150, 158, 176)),
@@ -298,13 +318,12 @@ def chrome_score(im, cx, cy, hs, as_):
 
 
 def white_text(im, xy, t, f, anchor="mm"):
-    """Crisp pure-white text with a thin dark outline and a soft dark shadow, so it stands off any background."""
+    """Clean bright white text with only a very light soft shadow."""
     m = Image.new("L", im.size, 0)
-    ImageDraw.Draw(m).text((s(xy[0]), s(xy[1] + 3)), t, font=f, anchor=anchor, fill=255, stroke_width=s(2))
-    blk = Image.new("RGBA", im.size, (4, 8, 24, 0)); blk.putalpha(m.filter(ImageFilter.GaussianBlur(s(4))).point(lambda v: int(v * .95)))
+    ImageDraw.Draw(m).text((s(xy[0]), s(xy[1] + 2)), t, font=f, anchor=anchor, fill=255)
+    blk = Image.new("RGBA", im.size, (0, 0, 0, 0)); blk.putalpha(m.filter(ImageFilter.GaussianBlur(s(2))).point(lambda v: int(v * .38)))
     im.alpha_composite(blk)
-    ImageDraw.Draw(im).text((s(xy[0]), s(xy[1])), t, font=f, fill=(255, 255, 255), anchor=anchor,
-                            stroke_width=s(1.6), stroke_fill=(8, 12, 32))
+    ImageDraw.Draw(im).text((s(xy[0]), s(xy[1])), t, font=f, fill=(255, 255, 255), anchor=anchor)
 
 
 def silver_bar(im, cx, cy, w, h, label):
@@ -380,18 +399,17 @@ def render(lg, m, rows, fetch, mw):
     ny = cy + 138
     for cx, nm, col, col2, key, sd in ((205, m["home"], m["hcol"], m.get("hcol2"), "hlogo", 5),
                                        (875, m["away"], m["acol"], m.get("acol2"), "alogo", 9)):
-        c = banner_colour(col, col2, crests.get(key))
+        c = CLUB_BANNER.get(nm) or banner_colour(col, col2, crests.get(key))
+        mx = max(c)
+        if 0 < mx < 225 and lum(c) > 40:              # a little brighter and more vivid
+            c = tuple(min(255, int(v * 225 / mx)) for v in c)
+        c = separate_from_background(c, pal)
         brush(im, cx, ny, 280, 64, c, seed=sd)
         f = D(im).fit(nm, lambda z: PO(z), 42, 262)
         late.append(lambda o, cx=cx, nm=nm, f=f: name_text(o, cx, ny + 3, nm, f))
     gy = ny + 58
     hl, al = gline(m.get("hgoals", [])), gline(m.get("agoals", []))
     n = max(len(hl[:3]), len(al[:3]), 1)
-    # soft dark band behind the scorers for contrast
-    band = Image.new("L", im.size, 0)
-    ImageDraw.Draw(band).rounded_rectangle([s(150), s(gy - 26), s(930), s(gy + (n - 1) * 34 + 26)], s(30), fill=120)
-    dk = Image.new("RGBA", im.size, (4, 8, 26, 0)); dk.putalpha(band.filter(ImageFilter.GaussianBlur(s(22))))
-    im.alpha_composite(dk)
     for i, t in enumerate(hl[:3]):
         fnt = D(im).fit(t, lambda z: BC("ExtraBold", z), 31, 400)
         late.append(lambda o, i=i, t=t, fnt=fnt: white_text(o, (505, gy + i * 34), t, fnt, anchor="rm"))
