@@ -21,6 +21,7 @@ HASH = {"eng.1": "#PremierLeague", "esp.1": "#LaLiga", "ita.1": "#SerieA", "ger.
         "fra.1": "#Ligue1", "tur.1": "#SuperLig", "ksa.1": "#RSL"}
 SCHED = "https://site.api.espn.com/apis/site/v2/sports/soccer/{lg}/teams/{tid}/schedule"
 W_, D_, L_ = (22, 170, 80), (120, 128, 140), (214, 40, 50)
+DETAIL = {}
 
 
 def _ord(n):
@@ -58,7 +59,15 @@ def next_round(lg, now):
     if not ms:
         return []
     end = ms[0]["t"] + dt.timedelta(days=4)
-    return [m for m in ms if m["t"] <= end]
+    out, used = [], set()
+    for m in ms:
+        if m["t"] > end:
+            break
+        ids = {m["h"]["tid"], m["a"]["tid"]}
+        if ids & used:      # a team playing again belongs to the next matchweek
+            continue
+        used |= ids; out.append(m)
+    return out
 
 
 def last5(lg, tid, before):
@@ -85,9 +94,11 @@ def last5(lg, tid, before):
             v = x.get("score")
             return float(v.get("value", 0)) if isinstance(v, dict) else float(v or 0)
         a, b = sc(me), sc(op)
-        out.append((t, "W" if a > b else "L" if a < b else "D"))
-    out.sort()
-    return [r for _, r in out][-5:] or None
+        opn = (op.get("team") or {}).get("shortDisplayName") or (op.get("team") or {}).get("displayName") or "?"
+        out.append((t, "W" if a > b else "L" if a < b else "D", f"{t:%d %b} {'H' if me.get('homeAway') == 'home' else 'A'} {opn} {a:g}-{b:g}"))
+    out.sort(key=lambda x: x[0])
+    DETAIL[tid] = [x[2] + " " + x[1] for x in out[-6:]]
+    return [x[1] for x in out][-5:] or None
 
 
 def _panel(im, pal, y0, y1, title):
@@ -247,14 +258,14 @@ def build(lg, now):
     if others:
         cap += "\nAlso this matchweek:\n" + "\n".join(
             f"• {RC.nice(lg, m['h']['name'])} vs {RC.nice(lg, m['a']['name'])} "
-            f"({'TBC' if m['tbd'] else m['t'].astimezone(tz).strftime('%a %H:%M')})" for m in others) + f"\n(times in {zone})\n"
+            f"({'TBC' if m['tbd'] else m['t'].astimezone(tz).strftime('%a %H:%M')})" for m in others) + f"\n(kick-off times are {zone})\n"
     cap += f"\nWho wins this one? Drop your score prediction 👇\n\n#FutbolArena {HASH.get(lg, '')} #Football #Soccer"
     open(f"out/{lg}_fam_preview_caption.txt", "w").write(cap)
     json.dump(dict(big=dict(h=hn, a=an, t=big["t"].isoformat(), venue=big["venue"], tbd=big["tbd"]),
                    others=[dict(h=m["h"]["name"], a=m["a"]["name"], t=m["t"].isoformat(), tbd=m["tbd"]) for m in others],
                    table={x: dict(pos=rows_by[x]["pos"], pts=rows_by[x]["pts"], gd=rows_by[x]["gd"], team=rows_by[x]["team"])
                           for x in (h["tid"], a["tid"]) if x in rows_by},
-                   form=form, espn_form={h["tid"]: h["form"], a["tid"]: a["form"]}, mw=mw),
+                   form=form, form_games=DETAIL, espn_form={h["tid"]: h["form"], a["tid"]: a["form"]}, mw=mw),
               open(f"out/{lg}_fam_preview_data.json", "w"), indent=1, default=str)
     print(cap)
     return True
