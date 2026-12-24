@@ -64,6 +64,14 @@ def main():
     now = dt.datetime.now(dt.timezone.utc)
     os.makedirs("out", exist_ok=True)
     for lg in [x.strip() for x in a.only.split(",") if x.strip()]:
+        if lg.startswith("preview:"):   # match preview picture (fa_preview.py), e.g. --only preview:eng.1
+            try:
+                import fa_preview
+                fa_preview.build(lg.split(":", 1)[1], now)
+            except Exception as e:
+                import traceback; traceback.print_exc()
+                print(f"[{lg}] ERROR: {e}", file=sys.stderr)
+            continue
         try:
             groups = sp.parse_standings(sp.http_json(sp.ESPN.format(lg=lg))); rows = groups[0]["rows"]
             mw = max(r["mp"] for r in rows)
