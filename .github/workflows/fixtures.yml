@@ -71,8 +71,9 @@ jobs:
           else
             if bash -c "$CMD" | tee out.log && grep -q "posted" out.log; then
               echo "$KEY" >> state/fixtures_done.txt
-              git add state/fixtures_done.txt && git commit -qm "fixtures: $FIRST $WEEK"
-              for i in 1 2 3 4 5 6; do git push -q && break; git fetch -q && git reset -q --hard origin/main && echo "$KEY" >> state/fixtures_done.txt && git add state/fixtures_done.txt && git commit -qm "fixtures: $KEY"; sleep $((RANDOM % 8 + 2)); done
+              cp state/posted_fa.json /tmp/posted_fa.json 2>/dev/null || true   # remember posted tables too, so nothing repeats next week
+              git add state/ && git commit -qm "fixtures: $FIRST $WEEK"
+              for i in 1 2 3 4 5 6; do git push -q && break; git fetch -q && git reset -q --hard origin/main && echo "$KEY" >> state/fixtures_done.txt && { [ "$MODE" != "table" ] || cp /tmp/posted_fa.json state/posted_fa.json; } && git add state/ && git commit -qm "fixtures: $KEY"; sleep $((RANDOM % 8 + 2)); done
             else
               NEXT_DELAY=0
             fi
