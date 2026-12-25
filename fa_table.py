@@ -93,23 +93,17 @@ def render(lg, rows, mw, fetch):
 
 
 def build(lg, now):
+    """House rule (Dec 25 2026): the post is always top match + places 1-10; places 11-end are the comment picture."""
+    import fa_pro, fa_post as FP, fa_manual as FM
     rows = sp.parse_standings(sp.http_json(sp.ESPN.format(lg=lg)))[0]["rows"]
-    mps = [r["mp"] for r in rows]
-    mw = max(set(mps), key=mps.count) if mps else None
-    import fa_pro
-    fa_pro.render_fa_rest(lg, rows, sp.fetch_logo, 1, mw).save(f"out/{lg}_fam_table.png")
-    name = sp.LEAGUES.get(lg, {}).get("name") or lg
-    r1, r2, r3 = rows[0], rows[1], rows[2]
-    gap = r1["pts"] - r2["pts"]
-    lead = (f"{r1['team']} lead by {gap} point{'s' if gap != 1 else ''}." if gap > 0
-            else f"{r1['team']} and {r2['team']} are level on {r1['pts']} points.")
-    bottom = rows[-3:]
-    cap = (f"🏆 {name} table" + (f" after Matchweek {mw}" if mw else "") + "\n\n"
-           f"🥇 {r1['team']} – {r1['pts']} pts\n🥈 {r2['team']} – {r2['pts']} pts\n🥉 {r3['team']} – {r3['pts']} pts\n\n"
-           f"{lead}\n"
-           f"⬇️ Bottom three: " + ", ".join(f"{r['team']} ({r['pts']})" for r in bottom) + "\n\n"
-           f"Who finishes top this season? 👇\n\n#FutbolArena {HASH.get(lg, '')} #Football #Soccer")
-    open(f"out/{lg}_fam_table_caption.txt", "w").write(cap)
+    mw = max(r["mp"] for r in rows)
+    top, ms = FP.pick_match(lg, rows, now)
+    m = (FM.match_info(lg, top["ev"], now) if top and top.get("ev") else None) or top
+    fa_pro.render_fa(lg, [dict(r) for r in rows], m, sp.fetch_logo, mw).save(f"out/{lg}_fam_main.png")
+    if len(rows) > 10:
+        fa_pro.render_fa_rest(lg, rows, sp.fetch_logo, 11, mw).save(f"out/{lg}_fam_rest.png")
+    cap = FP.caption(lg, rows, mw, lg.startswith("uefa"), ms)
+    open(f"out/{lg}_fam_caption.txt", "w").write(cap)
     json.dump(dict(mw=mw, built=now.isoformat(), rows=[{k: r[k] for k in ("pos", "team", "mp", "w", "d", "l", "gf", "ga", "gd", "pts")} for r in rows]),
               open(f"out/{lg}_fam_table_data.json", "w"), indent=1)
     print(cap)
