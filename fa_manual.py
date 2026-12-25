@@ -72,6 +72,14 @@ def main():
                 import traceback; traceback.print_exc()
                 print(f"[{lg}] ERROR: {e}", file=sys.stderr)
             continue
+        if lg.startswith("leaders:"):   # one picture with the leaders of all 7 leagues (fa_leaders.py)
+            try:
+                import fa_leaders
+                fa_leaders.build(now)
+            except Exception as e:
+                import traceback; traceback.print_exc()
+                print(f"[{lg}] ERROR: {e}", file=sys.stderr)
+            continue
         if lg.startswith("preview:"):   # match preview picture (fa_preview.py), e.g. --only preview:eng.1
             try:
                 import fa_preview
