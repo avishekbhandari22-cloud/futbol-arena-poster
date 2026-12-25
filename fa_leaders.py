@@ -96,6 +96,12 @@ def caption(t):
 
 def build(now):
     t = {lg: sp.parse_standings(sp.http_json(sp.ESPN.format(lg=lg)))[0]["rows"] for lg in ORDER}
+    for lg in ORDER:   # crests and league logos, so designs can be tested offline
+        for k, r in enumerate(t[lg][:3]):
+            i = sp.fetch_logo(r["logo"], 500)
+            if i: i.save(f"out/{lg}_fam_c{k + 1}.png")
+        i = sp.fetch_logo(RC.LEAGUE_LOGO.format(id=LZ.LEAGUE[lg]["emblem"]), 500)
+        if i: i.save(f"out/{lg}_fam_lg.png")
     render(t, sp.fetch_logo).save("out/all_fam_leaders.png")
     cap = caption(t); open("out/all_fam_leaders_caption.txt", "w").write(cap); print(cap)
     json.dump(dict(built=now.isoformat(), tables={lg: [{k: r[k] for k in ("pos", "team", "mp", "w", "d", "l", "gd", "pts")} for r in t[lg][:5]] for lg in ORDER}),
