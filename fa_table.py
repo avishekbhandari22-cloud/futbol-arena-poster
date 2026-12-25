@@ -96,7 +96,8 @@ def build(lg, now):
     rows = sp.parse_standings(sp.http_json(sp.ESPN.format(lg=lg)))[0]["rows"]
     mps = [r["mp"] for r in rows]
     mw = max(set(mps), key=mps.count) if mps else None
-    render(lg, rows, mw, sp.fetch_logo).save(f"out/{lg}_fam_table.png")
+    import fa_pro
+    fa_pro.render_fa_rest(lg, rows, sp.fetch_logo, 1, mw).save(f"out/{lg}_fam_table.png")
     name = sp.LEAGUES.get(lg, {}).get("name") or lg
     r1, r2, r3 = rows[0], rows[1], rows[2]
     gap = r1["pts"] - r2["pts"]

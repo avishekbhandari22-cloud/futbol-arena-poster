@@ -234,7 +234,8 @@ def build(lg, now):
     for sd in (big["h"], big["a"]):
         f5 = last5(lg, sd["tid"], big["t"])
         form[sd["tid"]] = f5 if f5 else ([c for c in sd["form"]][-5:] if sd["form"] else [])
-    img = render(lg, big, others, pos, rows_by, form, mw, sp.fetch_logo)
+    import fa_pro
+    img = fa_pro.render_preview(lg, big, others, rows_by, form, mw, ZoneInfo(TZ[lg][0]), TZ[lg][1], sp.fetch_logo)
     img.save(f"out/{lg}_fam_preview.png")
     tz, zl = ZoneInfo(TZ[lg][0]), TZ[lg][1]
     off = big["t"].astimezone(tz).utcoffset().total_seconds() / 3600

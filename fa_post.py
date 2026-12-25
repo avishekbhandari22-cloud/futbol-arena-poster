@@ -6,7 +6,7 @@ Needs FB_PAGE_ID and FB_PAGE_TOKEN (Futbol Arena); without them it only builds t
 Never posts the same league + table twice (state/posted_fa.json)."""
 import argparse, datetime as dt, json, os, random, sys, time
 import standings_post as sp
-import fa_poster2 as FA   # Dec 19 2026: new match + table design (fa_poster2.py), approved by Amisha
+import fa_pro as FA       # Dec 25 2026: trophy look (fa_pro.py) for every Futbol Arena post
 import cups
 
 STATE = "state/posted_fa.json"
@@ -114,6 +114,8 @@ def main():
         try:
             js = sp.http_json(sp.ESPN.format(lg=lg)); groups = sp.parse_standings(js); rows = groups[0]["rows"]
             mw = max(r["mp"] for r in rows); cup = lg.startswith("uefa")
+            if cup and live and not a.force and not sp.completed_results(lg, now, hours=72):
+                print(f"[{lg}] no games in the last 3 days - same table as before, skipped"); continue
             match, ms = pick_match(lg, rows, now)
             img = FA.render_fa(lg, rows, match, sp.fetch_logo, mw)
             rest = FA.render_fa_rest(lg, rows, sp.fetch_logo, 11, mw) if len(rows) > 10 else None

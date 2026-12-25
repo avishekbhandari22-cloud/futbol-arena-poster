@@ -9,7 +9,7 @@ Writes out/<lg>_fam_main.png, out/<lg>_fam_rest.png, out/<lg>_fam_caption.txt. N
 import argparse, datetime as dt, os, sys
 import standings_post as sp
 import fa_post as FP
-import fa_poster2 as FA2
+import fa_pro as FA
 import fa_result_card as RC
 import fa_premium as PR
 import fa_lazio as LZ
@@ -102,9 +102,9 @@ def main():
             m = match_info(lg, top["ev"], now)
             if not m:
                 print(f"[{lg}] match {top['ev']} not found on the scoreboard - skipped"); continue
-            LZ.render(lg, m, [dict(r) for r in rows], sp.fetch_logo, mw).save(f"out/{lg}_fam_main.png")
+            FA.render_fa(lg, [dict(r) for r in rows], m, sp.fetch_logo, mw).save(f"out/{lg}_fam_main.png")
             if len(rows) > 10:
-                FA2.render_fa_rest(lg, rows, sp.fetch_logo, 11, mw).save(f"out/{lg}_fam_rest.png")
+                FA.render_fa_rest(lg, rows, sp.fetch_logo, 11, mw).save(f"out/{lg}_fam_rest.png")
             cap = FP.caption(lg, rows, mw, False, ms)
             open(f"out/{lg}_fam_caption.txt", "w").write(cap)
             print(f"[{lg}] built: {m['home']} {m['hs']}-{m['as_']} {m['away']}\n{cap}\n")

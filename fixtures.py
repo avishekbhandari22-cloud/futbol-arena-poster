@@ -122,16 +122,19 @@ def fixtures(lg, now, results=False):
     if lg == UCL and ms[0]["t"] - now > dt.timedelta(days=3):  # Monday post: only this week's Champions League games
         return []
     end = ms[0]["t"] + dt.timedelta(days=4)
-    return [m for m in ms if m["t"] <= end][:18 if lg == UCL else 12]
+    out, used = [], set()
+    for m in ms:             # one game per club: a club's second game belongs to the next matchweek
+        if m["t"] <= end and not ({m["h"], m["a"]} & used):
+            used |= {m["h"], m["a"]}; out.append(m)
+    return out[:18 if lg == UCL else 12]
 
 
 def render(lg, ms, mw=None, results=False, progress=False):
     """Dec 2026 design: drawn at 2x (2160x2700) for a sharp picture; bright date bars, big crests and names."""
     if BRAND["fa"]:   # Futbol Arena: its own look, same style as its table pictures
-        import fa_poster as FA
-        FA._FETCH[0] = sp.fetch_logo
+        import fa_pro as FA
         return FA.render_fa_fixtures(lg, ms, mw, "results" if results else ("progress" if progress else "fixtures"),
-                                     ZoneInfo(TZ[lg][0]), zone_label(lg, ms[0]["t"]))
+                                     ZoneInfo(TZ[lg][0]), zone_label(lg, ms[0]["t"]), sp.fetch_logo)
     S = 2
     def z(v): return int(round(v * S))
     tz, zone = ZoneInfo(TZ[lg][0]), zone_label(lg, ms[0]["t"])
