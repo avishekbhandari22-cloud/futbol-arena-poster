@@ -72,6 +72,10 @@ def main():
                 import traceback; traceback.print_exc()
                 print(f"[{lg}] ERROR: {e}", file=sys.stderr)
             continue
+        if lg.startswith("dump:"):      # save live data + crests for testing designs (fa_dump.py)
+            import fa_dump
+            fa_dump.build(now)
+            continue
         if lg.startswith("leaders:"):   # one picture with the leaders of all 7 leagues (fa_leaders.py)
             try:
                 import fa_leaders
