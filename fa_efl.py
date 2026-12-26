@@ -2,7 +2,7 @@
 House format: latest top match + places 1-10 as the post, places 11-24 as a pinned picture comment.
 The Championship settings are added only while this runs; the automatic posts are not changed.
   python fa_efl.py [--dry-run]"""
-import argparse, datetime as dt, os, sys, time
+import argparse, datetime as dt, os, re, sys, time
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 import standings_post as sp, stadium as ST, fa_post as FP, fa_manual as FM, fa_pro as FA, fa_result_card as RC, cups
 
@@ -67,6 +67,27 @@ FA.crest = crest
 nm = lambda r: ALIAS.get(r["team"], r["team"])
 
 
+def scorers(c, tid):
+    """Goalscorers of one club, e.g. "Hardie 79', Smith 12', 40' pen"."""
+    out = {}
+    for d in c.get("details") or []:
+        if not d.get("scoringPlay") or d.get("shootout") or str((d.get("team") or {}).get("id")) != tid: continue
+        p = (d.get("athletesInvolved") or [{}])[0]; n = p.get("shortName") or p.get("displayName") or ""; n = re.sub(r"^[A-Z]\. ", "", n)
+        if n: out.setdefault(n, []).append((d.get("clock") or {}).get("displayValue", "") + (" og" if d.get("ownGoal") else " pen" if d.get("penaltyKick") else ""))
+    return ", ".join(f"{n} {', '.join(t)}" for n, t in out.items())
+
+
+def results(evs):
+    out = []
+    for e in evs:
+        c = e["competitions"][0]
+        if not c["status"]["type"].get("completed"): continue
+        h, a = (next(x for x in c["competitors"] if x["homeAway"] == q) for q in ("home", "away")); n = lambda t: ALIAS.get(t["team"].get("shortDisplayName"), t["team"].get("shortDisplayName"))
+        out.append(f"{n(h)} {h['score']}-{a['score']} {n(a)}"); g = " / ".join(x for x in (scorers(c, str(h["team"]["id"])), scorers(c, str(a["team"]["id"]))) if x)
+        if g: out.append(f"   ⚽ {g}")
+    return ["🔔 Full-time today", *out, ""] if out else []
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args()
     rows, evs = fresh_rows(load); now = dt.datetime.now(dt.timezone.utc)
@@ -77,26 +98,19 @@ def main():
     for x in ms: x["home"], x["away"] = ALIAS.get(x["home"], x["home"]), ALIAS.get(x["away"], x["away"])
     n = len(evs); done = sum(bool(e["competitions"][0]["status"]["type"].get("completed")) for e in evs)
     note = "" if not n else (f"Table before today's {n} Boxing Day games." if not done else f"Table after {'all ' + str(n) if done == n else str(done) + ' of ' + str(n)} Boxing Day games.")
-    img = FA.render_fa(LG, [dict(r) for r in rows], m, sp.fetch_logo, mw); rest = FA.render_fa_rest(LG, rows, sp.fetch_logo, 11, mw)
-    pos = {r["tid"]: r["pos"] for r in rows}; cap = []
-    if ms:
-        cap += ["⚽ FT: " + sp._result_line(pos, ms[0])] + [f"• {x['home']} {x['hs']}-{x['as_']} {x['away']}" for x in ms[1:5]] + [""]
-    if m and not ms: cap += [f"⚽ Last round: {ALIAS.get(m['home'], m['home'])} {m['hs']}-{m['as_']} {ALIAS.get(m['away'], m['away'])}", ""]
+    img = FA.render_fa_rest(LG, rows, sp.fetch_logo, 1, mw); cap = []      # all 24 clubs in one picture, results in the caption (Amisha, 26 Dec)
     gap = rows[7]["pts"] - rows[8]["pts"]
     cap += [f"📊 EFL Championship: who is going up?", "", f"1️⃣ {nm(rows[0])} – {rows[0]['pts']} pts", f"2️⃣ {nm(rows[1])} – {rows[1]['pts']} pts",
             f"3️⃣ {nm(rows[2])} – {rows[2]['pts']} pts", "", f"{nm(rows[7])} hold the last play-off place, " + (f"{gap} point{'s' if gap != 1 else ''} ahead of {nm(rows[8])}." if gap else f"level on points with {nm(rows[8])}."),
-            note, "📋 Places 11–24 in the comments.", "", "Which two clubs go up automatically? 👇", "", "#FutbolArena #EFLChampionship #Football"]
-    cap = "\n".join(cap); print(cap); os.makedirs("out", exist_ok=True); p1, p2 = sp.to_png(img), sp.to_png(rest)
-    open("out/efl_fa_main.png", "wb").write(p1); open("out/efl_fa_rest.png", "wb").write(p2); open("out/efl_fa.txt", "w").write(cap)
+            note, ""] + results(evs) + [ "Which two clubs go up automatically? 👇", "", "#FutbolArena #EFLChampionship #Football"]
+    cap = "\n".join(cap); print(cap); os.makedirs("out", exist_ok=True); p1 = sp.to_png(img)
+    open("out/efl_fa_main.png", "wb").write(p1); open("out/efl_fa.txt", "w").write(cap)
     if a.dry_run: return
     page, tok = os.environ["FB_PAGE_ID"], os.environ["FB_PAGE_TOKEN"]
     if already(page, tok): print("[fa] already posted - skipped"); return
     try: res = sp.fb_post_photo(page, tok, p1, cap)
     except Exception as e: sys.exit(f"[fa] ERROR posting: {e} {e.read().decode('utf-8', 'replace')[:400] if hasattr(e, 'read') else ''}")
     pid = res.get("post_id") or res["id"]; print(f"[fa] posted {pid}"); time.sleep(5)
-    try:
-        c = cups.fb_photo_comment(pid, tok, p2, "📋 Places 11-24"); print("[fa] comment posted"); cups.fb_pin_comment(c["id"], tok); print("[fa] comment pinned")
-    except Exception as e: print("[fa] comment problem:", e)
     try: sp.fb_like(pid, tok); print("[fa] liked")
     except Exception as e: print("[fa] like failed:", e)
 
