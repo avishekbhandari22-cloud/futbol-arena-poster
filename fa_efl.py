@@ -7,7 +7,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 import standings_post as sp, stadium as ST, fa_post as FP, fa_manual as FM, fa_pro as FA, fa_result_card as RC, cups
 
 LG = "eng.2"
-ALIAS = {"Sheff Utd": "Sheffield Utd", "Sheffield United": "Sheffield Utd", "Preston North End": "Preston"}
+ALIAS = {"Sheff Utd": "Sheffield Utd", "Sheffield United": "Sheffield Utd", "Preston North End": "Preston", "Boro": "Middlesbrough", "Norwich City": "Norwich", "Lincoln City": "Lincoln"}
 ST.STYLE[LG] = dict(emblem=24); FA.LABEL[LG] = "CHAMPIONSHIP"; FA.NAME[LG] = "EFL CHAMPIONSHIP"; FA.COL[LG] = (14, 128, 214); FA.TY[LG] = 440
 FA.ZONES[LG] = (2, 8, 0, 22); FA.LEGEND[LG] = ("Promotion", "Play-offs", "", "Relegation"); FP.NICE[LG] = "Championship"; FP.TAG[LG] = "EFLChampionship"
 _nice = RC.nice; RC.nice = lambda lg, n: ALIAS.get(n, n) if lg == LG else _nice(lg, n)
@@ -25,6 +25,14 @@ def photo(lg):
     im = ImageChops.add(im, l.filter(ImageFilter.GaussianBlur(26))).convert("RGBA")
     return im.convert("RGB")
 FA._photo = photo
+_crest = FA.crest
+
+
+def crest(im, logo, cx, cy, box, name="?"):
+    """White cut-out edge for the dark blue crests that disappear on the navy rows."""
+    if logo is not None and name in ("QPR", "Millwall", "Preston", "Queens Park Rangers"): FA.sticker(im, logo, cx, cy, box * .93, 2.4, name)
+    else: _crest(im, logo, cx, cy, box, name)
+FA.crest = crest
 nm = lambda r: ALIAS.get(r["team"], r["team"])
 
 
@@ -42,6 +50,7 @@ def main():
     pos = {r["tid"]: r["pos"] for r in rows}; cap = []
     if ms:
         cap += ["⚽ FT: " + sp._result_line(pos, ms[0])] + [f"• {x['home']} {x['hs']}-{x['as_']} {x['away']}" for x in ms[1:5]] + [""]
+    if m and not ms: cap += [f"⚽ Last round: {ALIAS.get(m['home'], m['home'])} {m['hs']}-{m['as_']} {ALIAS.get(m['away'], m['away'])}", ""]
     gap = rows[7]["pts"] - rows[8]["pts"]
     cap += [f"📊 EFL Championship: who is going up?", "", f"1️⃣ {nm(rows[0])} – {rows[0]['pts']} pts", f"2️⃣ {nm(rows[1])} – {rows[1]['pts']} pts",
             f"3️⃣ {nm(rows[2])} – {rows[2]['pts']} pts", "", f"{nm(rows[7])} hold the last play-off place, " + (f"{gap} point{'s' if gap != 1 else ''} ahead of {nm(rows[8])}." if gap else f"level on points with {nm(rows[8])}."),
