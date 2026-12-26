@@ -1,0 +1,36 @@
+name: EFL Championship table
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run: { description: "true = build only, do not post", default: "true" }
+permissions:
+  contents: write
+concurrency:
+  group: efl-table
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: Get the Futbol Arena page key
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: python resolve_token.py
+      - name: Build and post
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          DRY: ${{ inputs.dry_run }}
+        run: if [ "$DRY" = "false" ]; then python fa_efl.py; else python fa_efl.py --dry-run; fi
+      - name: Publish preview (dry run only)
+        if: ${{ inputs.dry_run != 'false' }}
+        run: |
+          mkdir -p /tmp/p && cp out/efl_* /tmp/p/ && cd /tmp/p && git init -q && git checkout -q -b preview-efl
+          git config user.name "poster-bot"; git config user.email "poster-bot@users.noreply.github.com"
+          git add -A && git commit -qm preview && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview-efl
