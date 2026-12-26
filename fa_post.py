@@ -46,6 +46,9 @@ def pick_match(lg, rows, now):
         return None, []
     pos = {r["tid"]: r["pos"] for r in rows}; logo = {r["tid"]: r["logo"] for r in rows}
     res.sort(key=lambda m: (not (is_top(lg, m["home"]) or is_top(lg, m["away"])), -sp._interest(pos, m)))
+    try:  # a match that already had its own result post is not the headline again if there is another game
+        own = json.load(open("state/result_posts.json")); res.sort(key=lambda m: str(m["ev"]) in own)
+    except (OSError, ValueError): pass
     for m in res: m["hlogo"], m["alogo"] = logo.get(m["hid"]), logo.get(m["aid"])
     return res[0], res
 
