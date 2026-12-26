@@ -14,6 +14,37 @@ _nice = RC.nice; RC.nice = lambda lg, n: ALIAS.get(n, n) if lg == LG else _nice(
 _photo = FA._photo
 
 
+DAY = os.environ.get("EFL_DATE") or ""   # e.g. 20261226 for the scheduled 4 am post
+
+
+def fresh_rows(load, tries=7):
+    """Scheduled post: wait until the table already includes the day's finished games, otherwise do not post."""
+    for i in range(tries):
+        rows, evs = load(); done = sum(bool(e["competitions"][0]["status"]["type"].get("completed")) for e in evs)
+        if not DAY or (done and sum(r["mp"] for r in rows) >= 24 * 22 + 2 * done): return rows, evs
+        print(f"table not updated yet ({done} finished, {sum(r['mp'] for r in rows)} games counted)")
+        if i < tries - 1: time.sleep(300)
+    sys.exit("table still not updated - not posting")
+
+
+def already(page, tok):
+    """True when a Championship post is on the page since 21:00 UTC on the day (so a backup run never posts twice)."""
+    if not DAY: return False
+    import urllib.parse, urllib.request, json
+    since = f"{DAY[:4]}-{DAY[4:6]}-{DAY[6:]}T21:00:00"
+    try:
+        q = urllib.parse.urlencode(dict(fields="message,created_time", limit=15, access_token=tok))
+        with urllib.request.urlopen(f"https://graph.facebook.com/v21.0/{page}/posts?{q}", timeout=30) as r: data = json.load(r)["data"]
+        return any("Championship" in (p.get("message") or "") and p["created_time"][:19] >= since for p in data)
+    except Exception as e:
+        print("could not check earlier posts:", type(e).__name__); return os.environ.get("BACKUP") == "true"
+
+
+def load():
+    d = DAY or dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
+    return sp.parse_standings(sp.http_json(sp.ESPN.format(lg=LG)))[0]["rows"], sp.http_json(sp.ESPN_SB.format(lg=LG, d=d)).get("events", [])
+
+
 def photo(lg):
     """No trophy photo for this league: stadium light beams with the league logo instead."""
     if lg != LG: return _photo(lg)
@@ -37,14 +68,14 @@ nm = lambda r: ALIAS.get(r["team"], r["team"])
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args(); now = dt.datetime.now(dt.timezone.utc)
-    rows = sp.parse_standings(sp.http_json(sp.ESPN.format(lg=LG)))[0]["rows"]
+    ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args()
+    rows, evs = fresh_rows(load); now = dt.datetime.now(dt.timezone.utc)
     if len(rows) != 24: sys.exit(f"expected 24 clubs, got {len(rows)} - not posting")
     mw = max(r["mp"] for r in rows); top, ms = FP.pick_match(LG, rows, now)
     m = (FM.match_info(LG, top["ev"], now) if top and top.get("ev") else None) or top
     print("match:", m and (m["home"], m["hs"], m["as_"], m["away"]), "finished today:", len(ms))
-    evs = sp.http_json(sp.ESPN_SB.format(lg=LG, d=now.strftime("%Y%m%d"))).get("events", []); n = len(evs)
-    done = sum(e["competitions"][0]["status"]["type"]["state"] == "post" for e in evs)
+    for x in ms: x["home"], x["away"] = ALIAS.get(x["home"], x["home"]), ALIAS.get(x["away"], x["away"])
+    n = len(evs); done = sum(bool(e["competitions"][0]["status"]["type"].get("completed")) for e in evs)
     note = "" if not n else (f"Table before today's {n} Boxing Day games." if not done else f"Table after {'all ' + str(n) if done == n else str(done) + ' of ' + str(n)} Boxing Day games.")
     img = FA.render_fa(LG, [dict(r) for r in rows], m, sp.fetch_logo, mw); rest = FA.render_fa_rest(LG, rows, sp.fetch_logo, 11, mw)
     pos = {r["tid"]: r["pos"] for r in rows}; cap = []
@@ -59,6 +90,7 @@ def main():
     open("out/efl_fa_main.png", "wb").write(p1); open("out/efl_fa_rest.png", "wb").write(p2); open("out/efl_fa.txt", "w").write(cap)
     if a.dry_run: return
     page, tok = os.environ["FB_PAGE_ID"], os.environ["FB_PAGE_TOKEN"]
+    if already(page, tok): print("[fa] already posted - skipped"); return
     try: res = sp.fb_post_photo(page, tok, p1, cap)
     except Exception as e: sys.exit(f"[fa] ERROR posting: {e} {e.read().decode('utf-8', 'replace')[:400] if hasattr(e, 'read') else ''}")
     pid = res.get("post_id") or res["id"]; print(f"[fa] posted {pid}"); time.sleep(5)
