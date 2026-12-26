@@ -1,9 +1,5 @@
 name: EFL Championship table
-# One scheduled post: 4:00 am Nepal on 27 Dec 2026 (22:15 UTC on 26 Dec). Started early because GitHub can be late, then waits.
 on:
-  schedule:
-    - cron: "7 21 26 12 *"
-    - cron: "41 21 26 12 *"      # backup, skips pages that already have the post
   workflow_dispatch:
     inputs:
       dry_run: { description: "true = build only, do not post", default: "true" }
