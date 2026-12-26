@@ -1,0 +1,39 @@
+name: Futbol Arena match result (score + table)
+on:
+  workflow_dispatch:
+    inputs:
+      lg: { description: "league code, e.g. eng.1", default: "eng.1" }
+      team: { description: "club as ESPN names it", default: "Liverpool" }
+      args: { description: "--test = pictures only, posts nothing", default: "--test" }
+permissions:
+  contents: write
+concurrency:
+  group: fa-result-${{ inputs.lg }}-${{ inputs.team }}-${{ inputs.args }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: Get the Futbol Arena page key
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: python resolve_token.py
+      - name: Build and post
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          PYTHONUNBUFFERED: "1"
+        run: python fa_result.py --lg "${{ inputs.lg }}" --team "${{ inputs.team }}" ${{ inputs.args }}
+      - name: Keep the pictures
+        if: ${{ always() }}
+        run: |
+          ls out/fa_result* >/dev/null 2>&1 || exit 0
+          mkdir -p /tmp/p && cp out/fa_result* /tmp/p/ && cd /tmp/p && git init -q && git checkout -q -b preview-result
+          git config user.name "poster-bot"; git config user.email "poster-bot@users.noreply.github.com"
+          git add -A && git commit -qm preview && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview-result
