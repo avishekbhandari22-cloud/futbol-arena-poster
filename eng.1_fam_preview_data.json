@@ -1,0 +1,118 @@
+{
+ "big": {
+  "h": "Aston Villa",
+  "a": "Liverpool",
+  "t": "2026-12-30T20:15:00+00:00",
+  "venue": "Villa Park",
+  "tbd": false
+ },
+ "others": [
+  {
+   "h": "Hull",
+   "a": "Leeds",
+   "t": "2026-12-29T19:30:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "Spurs",
+   "a": "Brighton",
+   "t": "2026-12-29T19:30:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "Everton",
+   "a": "Man City",
+   "t": "2026-12-29T20:15:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "Coventry",
+   "a": "Brentford",
+   "t": "2026-12-30T19:30:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "C Palace",
+   "a": "Bournemouth",
+   "t": "2026-12-30T19:30:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "Fulham",
+   "a": "Arsenal",
+   "t": "2026-12-30T19:30:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "Man Utd",
+   "a": "Sunderland",
+   "t": "2026-12-30T19:30:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "Newcastle",
+   "a": "Nottm Forest",
+   "t": "2026-12-30T19:30:00+00:00",
+   "tbd": false
+  },
+  {
+   "h": "Ipswich",
+   "a": "Chelsea",
+   "t": "2026-12-30T20:15:00+00:00",
+   "tbd": false
+  }
+ ],
+ "table": {
+  "362": {
+   "pos": 5,
+   "pts": 28,
+   "gd": 8,
+   "team": "Aston Villa"
+  },
+  "364": {
+   "pos": 4,
+   "pts": 30,
+   "gd": 7,
+   "team": "Liverpool"
+  }
+ },
+ "form": {
+  "362": [
+   "W",
+   "D",
+   "W",
+   "W",
+   "W"
+  ],
+  "364": [
+   "W",
+   "L",
+   "D",
+   "W",
+   "D"
+  ]
+ },
+ "form_games": {
+  "362": [
+   "28 Nov A Ipswich 2-2 D",
+   "02 Dec H Everton 2-1 W",
+   "05 Dec H C Palace 3-3 D",
+   "13 Dec A Coventry 6-0 W",
+   "21 Dec A Chelsea 2-0 W",
+   "26 Dec H Leeds 2-0 W"
+  ],
+  "364": [
+   "29 Nov A Everton 1-1 D",
+   "02 Dec H Sunderland 2-1 W",
+   "05 Dec A Chelsea 0-3 L",
+   "12 Dec H Leeds 0-0 D",
+   "19 Dec H Spurs 2-1 W",
+   "26 Dec A Hull 1-1 D"
+  ]
+ },
+ "espn_form": {
+  "362": "WWWDD",
+  "364": "DWWDL"
+ },
+ "mw": 18
+}
