@@ -1,5 +1,5 @@
 """Futbol Arena house look for EVERY post (Dec 25 2026; Amisha: "100% of the standard, same level as Infinite Sport
-and Sports Premier"). Since Dec 29: stadium lit in the two clubs' colours, very big crests and flat white score,
+and Sports Premier"). Since Dec 29: one floodlit stadium in the league's colour, very big crests and flat white score,
 white table with dark club names, yellow points. No chrome, no glitter.
 
 render_fa(lg, rows, match, fetch, mw)            match + top 10
@@ -252,79 +252,63 @@ INK = (14, 18, 34); PALE = (238, 241, 249); PICK = (255, 232, 110)
 def deep(lg, k=.42): return grad(COL[lg], (0, 0, 0), k)
 
 
-def _vivid(c):
-    """A club colour bright enough to light half a stadium (black and navy clubs are lifted a little)."""
-    mx = max(c)
-    if LZ._sat(c) > .4 and 42 < LZ._hue(c) < 78: return (224, 162, 0)      # yellow -> warm gold, never olive
-    if LZ._sat(c) < .22: return (92, 100, 124) if LZ.lum(c) < 150 else (150, 160, 186)
-    if mx < 205: c = tuple(min(255, int(v * 205 / max(1, mx))) for v in c)
-    return grad(c, (0, 0, 0), .26 if LZ.lum(c) > 175 else .14) if LZ.lum(c) > 150 else c
+NIGHT = {"eng.1": (112, 30, 255), "esp.1": (236, 16, 40), "ger.1": (232, 8, 24), "ita.1": (0, 104, 255), "fra.1": (20, 84, 255), "tur.1": (255, 84, 0),
+         "uefa.champions": (20, 70, 255), "uefa.europa": (255, 92, 0), "uefa.europa.conf": (0, 176, 72), "ksa.1": (224, 150, 0)}
+_ST = {}
 
 
-def _stadium(w, h, left, right=None, slant=70):
-    """The floodlit stadium photo, recoloured: left half in one colour, right half in the other. Lights stay white."""
-    ph = Image.open(os.path.join(HERE, "fa_stadium.jpg")).convert("L")
-    k = max(w / ph.width, h / ph.height); ph = ph.resize((int(ph.width * k) + 1, int(ph.height * k) + 1), Image.LANCZOS)
-    x = (ph.width - w) // 2; ph = ImageOps.autocontrast(ph.crop((x, 0, x + w, h)), cutoff=1)
-    def tone(c):
-        dk, md, br = grad(c, (0, 0, 0), .34), grad(c, WHITE, .06), grad(c, WHITE, .55)
-        l = [[], [], []]
-        for v in range(256):
-            q = grad(dk, md, v / 90) if v < 90 else grad(md, br, (v - 90) / 95) if v < 185 else grad(br, WHITE, (v - 185) / 60)
-            for j in range(3): l[j].append(q[j])
-        return Image.merge("RGB", [ph.point(z) for z in l])
-    im = tone(left)
-    if right and right != left:
-        m = Image.new("L", (w, h), 0); ImageDraw.Draw(m).polygon([(w // 2 + s(slant), 0), (w, 0), (w, h), (w // 2 - s(slant), h)], fill=255)
-        im.paste(tone(right), (0, 0), m.filter(ImageFilter.GaussianBlur(1.2)))
-    return im
+def _stadium(lg, w, h):
+    """The whole floodlit stadium bowl at night in the league's colour: deep sky, rich stands, pure white lights with a real glow."""
+    c = NIGHT.get(lg, COL[lg]); key = (c, w, h)
+    if key in _ST: return _ST[key].copy()
+    ph = Image.open(os.path.join(HERE, "fa_stadium.jpg")).convert("L").crop((0, 0, 1236, 414)).resize((w, h), Image.LANCZOS)
+    ph = ImageOps.autocontrast(ph.filter(ImageFilter.UnsharpMask(5, 90, 3)), cutoff=(1, .3))
+    stops = [(0, grad(c, (0, 0, 0), .80)), (45, grad(c, (0, 0, 0), .46)), (110, grad(c, (0, 0, 0), .06)), (165, grad(c, WHITE, .16)), (215, grad(c, WHITE, .66)), (255, WHITE)]
+    lut = [[], [], []]
+    for v in range(256):
+        for (a, ca), (b, cb) in zip(stops, stops[1:]):
+            if a <= v <= b: q = grad(ca, cb, (v - a) / (b - a)); break
+        for k in range(3): lut[k].append(q[k])
+    im = Image.merge("RGB", [ph.point(l) for l in lut])
+    hot = ph.resize((w // 4, h // 4), Image.BOX).point(lambda v: max(0, v - 214) * 6)                    # the lights themselves
+    for rad, col, k in ((26, grad(c, WHITE, .25), 2.0), (7, grad(c, WHITE, .8), 1.3)):
+        g = hot.filter(ImageFilter.GaussianBlur(rad)).point(lambda v, k=k: min(255, int(v * k))).resize((w, h), Image.BICUBIC)
+        im = ImageChops.screen(im, Image.merge("RGB", [g.point(lambda v, x=x: v * x // 255) for x in col]))
+    _ST[key] = im; return im.copy()
 
 
-def _page(lg, hero, left=None, right=None):
-    """Whole page: league colour below, stadium on top."""
-    base = Image.new("RGB", (s(W), s(H))); d = ImageDraw.Draw(base)
-    for y in range(base.height): d.line([(0, y), (base.width, y)], fill=grad(COL[lg], deep(lg, .5), y / base.height))
-    base.paste(_stadium(s(W), s(hero), left or COL[lg], right), (0, 0)); im = base.convert("RGBA")
-    # light behind the crests and the score, so the middle is never dark; the bottom edge melts into the league colour
-    a, b = left or COL[lg], right or left or COL[lg]; l = Image.new("RGB", im.size, grad(a, WHITE, .10))
-    ImageDraw.Draw(l).polygon([(s(540 + 70), 0), (s(W), 0), (s(W), s(hero)), (s(540 - 70), s(hero))], fill=grad(b, WHITE, .10))
-    g = Image.new("L", (270, 338), 0); ImageDraw.Draw(g).ellipse([10, -20, 260, 112], fill=190)
-    l.putalpha(g.filter(ImageFilter.GaussianBlur(22)).resize(im.size, Image.BICUBIC)); im.alpha_composite(l)
-    f = Image.new("RGBA", (s(W), s(120)), COL[lg] + (0,)); f.putalpha(Image.linear_gradient("L").resize(f.size)); im.alpha_composite(f, (0, s(hero - 120)))
-    return im
+def _page(lg, hero):
+    """Whole page: league colour below, the stadium on top melting into it."""
+    c = NIGHT.get(lg, COL[lg]); base = Image.new("RGB", (s(W), s(H))); d = ImageDraw.Draw(base)
+    for y in range(base.height): d.line([(0, y), (base.width, y)], fill=grad(grad(c, (0, 0, 0), .42), grad(c, (0, 0, 0), .62), y / base.height))
+    base.paste(_stadium(lg, s(W), s(hero)), (0, 0), _vfade((s(W), s(hero)), [(0, 255), (hero * .72, 255), (hero, 0)]))
+    return base.convert("RGBA")
 
 
 def _top(im, lg, fetch, left, late, cy=58):
-    """Matchweek left, league badge centre, page name right, on small dark plates so they read on any colour."""
-    f = AN(28)
-    for x0, x1 in ((22, 22 + tl(left, f) + 32), (1058 - tl("FUTBOL ARENA", f) - 40, 1058)):
-        p = Image.new("RGBA", (s(x1 - x0), s(46)), (0, 0, 0, 0)); ImageDraw.Draw(p).rounded_rectangle([0, 0, p.width - 1, p.height - 1], s(10), fill=INK + (225,)); im.alpha_composite(p, (s(x0), s(18)))
-    w = tl("ARENA", f)
-    late += [lambda o: tx(o, 38, 42, left, f, a="lm", sh=0), lambda o: tx(o, 1042, 42, "ARENA", f, YEL, "rm", sh=0), lambda o: tx(o, 1042 - w - 7, 42, "FUTBOL", f, a="rm", sh=0)]
-    _badge(im, lg, fetch, 540, cy, 92)
+    """Matchweek left, league badge centre, page name right."""
+    f = AN(29); w = tl("ARENA", f)
+    late += [lambda o: tx(o, 32, 40, left, f, a="lm"), lambda o: tx(o, 1048, 40, "ARENA", f, YEL, "rm"), lambda o: tx(o, 1048 - w - 7, 40, "FUTBOL", f, a="rm")]
+    _badge(im, lg, fetch, 540, cy, 96)
 
 
-HALF = {"Dortmund": (222, 160, 0), "Al Ittihad": (222, 160, 0), "Hull": (238, 120, 10), "Wolves": (236, 142, 8), "Newcastle": (58, 66, 92), "Valencia": (240, 118, 0), "Fenerbahçe": (18, 52, 156), "Spurs": (30, 48, 140), "Nacional": (116, 48, 158),
-        "Al Wasl": (214, 158, 0), "Udinese": (70, 78, 104), "Juventus": (58, 66, 92)}
+STROKE = {"Dortmund": (236, 176, 0), "Al Ittihad": (232, 172, 0), "Hull": (244, 124, 8), "Wolves": (244, 148, 0), "Valencia": (244, 118, 0), "Al Wasl": (226, 166, 0),
+          "Fenerbahçe": (14, 44, 140), "Spurs": (18, 32, 98), "Newcastle": (22, 24, 30), "Juventus": (22, 24, 30), "Nacional": (112, 44, 156), "Liverpool": (214, 12, 34),
+          "Bayern": (196, 8, 36), "Barcelona": (158, 0, 74), "Atlético": (28, 58, 168), "Man Utd": (200, 14, 30), "Arsenal": (206, 10, 30)}
 
 
-def _duel_cols(lg, hn, an, L, hc, hc2, ac, ac2):
-    """Two clearly different colours for the two halves."""
-    def cand(n, c, c2, logo): return [CLUB.get(n) or LZ.CLUB_BANNER.get(n)] + ([LZ.banner_colour(c, c2, logo)] if c else []) + [LZ._crest_colour(logo) if logo else None, c2, c]
-    far = lambda a, b: sum(abs(x - y) for x, y in zip(a, b)) > 125
-    # black / grey clubs: their accent colour first, so no half of the picture is ever grey when the club has a real colour
-    order = lambda n, cs: ([HALF[n]] if n in HALF else []) + sorted((_vivid(c) for c in cs if c), key=lambda c: LZ._sat(c) < .35)
-    A = order(hn, cand(hn, hc, hc2, L["hlogo"])) or [COL[lg]]; B = order(an, cand(an, ac, ac2, L["alogo"])) or [INK]
-    a = A[0]; b = next((c for c in B if far(a, c)), None)
-    if b is None: b = next((c for c in ((30, 44, 104), (196, 24, 40), COL[lg]) if far(a, c)), (92, 100, 124))
-    return a, b
+def _stroke(lg, name, col, col2, logo):
+    """The club's own colour, strong and clean, for the paint stroke behind its name."""
+    if name in STROKE: return STROKE[name]
+    c = _banner_col(lg, name, col, col2, logo)
+    if LZ._sat(c) > .4 and 42 < LZ._hue(c) < 78 and LZ.lum(c) > 60: return (232, 172, 0)      # yellow -> warm gold, never olive
+    return c
 
 
-def _name2(im, cx, cy, name, col, seed, w=344):
-    """Club name: white on one solid paint stroke, a deep shade of the club's colour."""
-    d = grad(col, (0, 0, 0), .62)
-    LZ.brush(im, cx, cy + 5, w, 80, grad(d, (0, 0, 0), .7), seed=seed); LZ.brush(im, cx, cy, w, 78, d, seed=seed)
-    return lambda o: tx(o, cx, cy + 1, name.upper(), fit(name.upper(), AN, 54, w - 52), sh=.35)
+def _name2(im, cx, cy, name, col, seed, w=352):
+    """Club name: big white letters on a paint stroke in the club's colour."""
+    LZ.brush(im, cx, cy + 5, w, 82, (0, 0, 0), seed=seed); LZ.brush(im, cx, cy, w, 80, col, seed=seed)
+    return lambda o: tx(o, cx, cy + 1, name.upper(), fit(name.upper(), AN, 56, w - 54), sh=.55)
 
 
 def _duel(im, lg, fetch, h, a, late, mid):
@@ -334,8 +318,9 @@ def _duel(im, lg, fetch, h, a, late, mid):
     mid()
 
 
-def _band(im, y0, y1, a=205):
-    l = Image.new("RGBA", (s(W), s(y1 - y0)), INK + (a,)); im.alpha_composite(l, (0, s(y0)))
+def _band(im, y0, y1, a=115):
+    """Soft darkening behind the scorers (no hard edges)."""
+    _shade(im, [(y0 - 26, 0), (y0 + 8, a), (y1 - 4, a), (y1 + 30, a * .5)], (4, 4, 14))
 
 
 def _shadow_card(im, x0, y0, x1, y1, r=20, fill=WHITE):
@@ -404,8 +389,8 @@ def render_fa(lg, rows, match, fetch, mw, n=10):
         im = _page(lg, 420); _head(im, lg, fetch, LABEL[lg], "TABLE", late, wk)
         _table2(im, lg, rows[:n], fetch, 262, 1342, late, None, (), note); return _finish(im, late)
     m = match; hn, an = nice(lg, m["home"]), nice(lg, m["away"]); L = {k: (fetch(m.get(k), 500) if (fetch and m.get(k)) else None) for k in ("hlogo", "alogo")}
-    ca, cb = _duel_cols(lg, hn, an, L, m.get("hcol"), m.get("hcol2"), m.get("acol"), m.get("acol2"))
-    im = _page(lg, 640, ca, cb); _top(im, lg, fetch, wk, late)
+    ca, cb = _stroke(lg, hn, m.get("hcol"), m.get("hcol2"), L["hlogo"]), _stroke(lg, an, m.get("acol"), m.get("acol2"), L["alogo"])
+    im = _page(lg, 640); _top(im, lg, fetch, wk, late)
     hl, al = F2._scorer_lines(m) if "goals" in m else (m.get("hgoals", []), m.get("agoals", []))
     fx = lambda l: [t.replace("'+", "+") for t in l]; hl, al = RC.pack_goals(fx(hl)), RC.pack_goals(fx(al)); k = max(len(hl), len(al)); lh = 40 if k <= 2 else 35; y1 = 456 + (k * lh + 18 if k else 0)
     if k: _band(im, 456, y1)
@@ -474,7 +459,7 @@ def render_fa_fixtures(lg, ms, mw, mode, tzinfo, zone, fetch):
 # ------------------------------------------------------------------ match preview
 def render_preview(lg, big, others, rows_by, form, mw, tz, tzname, fetch):
     late = []; h, a = big["h"], big["a"]; hn, an = nice(lg, h["name"]), nice(lg, a["name"]); L = {k: (fetch(x["logo"], 500) if (fetch and x.get("logo")) else None) for k, x in (("hlogo", h), ("alogo", a))}
-    ca, cb = _duel_cols(lg, hn, an, L, h.get("col"), h.get("col2"), a.get("col"), a.get("col2")); im = _page(lg, 640, ca, cb)
+    ca, cb = _stroke(lg, hn, h.get("col"), h.get("col2"), L["hlogo"]), _stroke(lg, an, a.get("col"), a.get("col2"), L["alogo"]); im = _page(lg, 640)
     _top(im, lg, fetch, f"MATCHWEEK {mw}" if mw else "MATCH PREVIEW", late); k = big["t"].astimezone(tz); _band(im, 456, 506)
     def mid():
         late.append(lambda o: tx(o, 540, 244, "VS", AN(176), sh=.45)); _pill(im, 540, 404, f"{k:%a} {k.day} {k:%b}".upper() + ("" if big["tbd"] else f"  {k:%H:%M}"), 36, 18)
