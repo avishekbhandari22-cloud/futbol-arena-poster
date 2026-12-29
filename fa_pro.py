@@ -255,9 +255,10 @@ def deep(lg, k=.42): return grad(COL[lg], (0, 0, 0), k)
 def _vivid(c):
     """A club colour bright enough to light half a stadium (black and navy clubs are lifted a little)."""
     mx = max(c)
+    if LZ._sat(c) > .4 and 42 < LZ._hue(c) < 78: return (224, 162, 0)      # yellow -> warm gold, never olive
     if LZ._sat(c) < .22: return (92, 100, 124) if LZ.lum(c) < 150 else (150, 160, 186)
     if mx < 205: c = tuple(min(255, int(v * 205 / max(1, mx))) for v in c)
-    return grad(c, (0, 0, 0), .16) if LZ.lum(c) > 175 else c
+    return grad(c, (0, 0, 0), .26 if LZ.lum(c) > 175 else .14) if LZ.lum(c) > 150 else c
 
 
 def _stadium(w, h, left, right=None, slant=70):
@@ -303,13 +304,19 @@ def _top(im, lg, fetch, left, late, cy=58):
     _badge(im, lg, fetch, 540, cy, 92)
 
 
+HALF = {"Dortmund": (222, 160, 0), "Al Ittihad": (222, 160, 0), "Hull": (238, 120, 10), "Wolves": (236, 142, 8), "Newcastle": (58, 66, 92), "Valencia": (240, 118, 0), "Fenerbahçe": (18, 52, 156), "Spurs": (30, 48, 140), "Nacional": (116, 48, 158),
+        "Al Wasl": (214, 158, 0), "Udinese": (70, 78, 104), "Juventus": (58, 66, 92)}
+
+
 def _duel_cols(lg, hn, an, L, hc, hc2, ac, ac2):
     """Two clearly different colours for the two halves."""
     def cand(n, c, c2, logo): return [CLUB.get(n) or LZ.CLUB_BANNER.get(n)] + ([LZ.banner_colour(c, c2, logo)] if c else []) + [LZ._crest_colour(logo) if logo else None, c2, c]
-    far = lambda a, b: sum(abs(x - y) for x, y in zip(a, b)) > 170
-    A = [_vivid(c) for c in cand(hn, hc, hc2, L["hlogo"]) if c] or [COL[lg]]; B = [_vivid(c) for c in cand(an, ac, ac2, L["alogo"]) if c] or [INK]
+    far = lambda a, b: sum(abs(x - y) for x, y in zip(a, b)) > 125
+    # black / grey clubs: their accent colour first, so no half of the picture is ever grey when the club has a real colour
+    order = lambda n, cs: ([HALF[n]] if n in HALF else []) + sorted((_vivid(c) for c in cs if c), key=lambda c: LZ._sat(c) < .35)
+    A = order(hn, cand(hn, hc, hc2, L["hlogo"])) or [COL[lg]]; B = order(an, cand(an, ac, ac2, L["alogo"])) or [INK]
     a = A[0]; b = next((c for c in B if far(a, c)), None)
-    if b is None: b = next((c for c in (COL[lg], (30, 40, 78)) if far(a, c)), (92, 100, 124))
+    if b is None: b = next((c for c in ((30, 44, 104), (196, 24, 40), COL[lg]) if far(a, c)), (92, 100, 124))
     return a, b
 
 
