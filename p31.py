@@ -1,6 +1,8 @@
 """Futbol Arena: Liga Portugal table, 31 Dec 2026: match + places 1-10, places 11-18 as the pinned comment (see p31_data.py).  python p31.py [--test]"""
 import os, sys
-import standings_post as sp, fa_pro as FA, acl_por_data as X, p31_data as P
+import standings_post as sp, fa_pro as FA, fa_ned_por, acl_por_data as X, p31_data as P      # fa_ned_por brings the Portuguese league colours
+
+FA.CLUB.setdefault("Estoril", (0, 82, 165)); FA.CLUB.setdefault("Alverca", (200, 16, 46))
 
 
 def build(p, r, m, where):
